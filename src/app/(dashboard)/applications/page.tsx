@@ -213,7 +213,8 @@ export default function ApplicationsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [outcomeFilter, setOutcomeFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
-  const [focusFormAfterModeSwitch, setFocusFormAfterModeSwitch] = useState(false);
+  const [isFormExpanded, setIsFormExpanded] = useState(false);
+  const [focusFormAfterOpen, setFocusFormAfterOpen] = useState(false);
   const formSectionRef = useRef<HTMLElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -285,14 +286,14 @@ export default function ApplicationsPage() {
   }, []);
 
   useEffect(() => {
-    if (viewMode !== 'card' || !focusFormAfterModeSwitch) {
+    if (!isFormExpanded || !focusFormAfterOpen) {
       return;
     }
 
     formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     titleInputRef.current?.focus();
-    setFocusFormAfterModeSwitch(false);
-  }, [viewMode, focusFormAfterModeSwitch]);
+    setFocusFormAfterOpen(false);
+  }, [isFormExpanded, focusFormAfterOpen]);
 
   async function getOrCreateCompanyId(name: string) {
     const normalizedName = name.trim().toLowerCase();
@@ -369,6 +370,8 @@ export default function ApplicationsPage() {
     setUsedResumeId(application.usedResumeId ?? application.usedResume?.id ?? '');
     setNotes(application.notes ?? '');
     setFormError('');
+    setIsFormExpanded(true);
+    setFocusFormAfterOpen(true);
   }
 
   function cancelEdit() {
@@ -472,21 +475,9 @@ export default function ApplicationsPage() {
         throw new Error('Could not save opportunity.');
       }
 
-      setTitle('');
-      setCompanyName('');
-      setJobUrl('');
-      setDescription('');
-      setStatus('SAVED');
-      setOpportunityType('JOB');
-      setContactName('');
-      setContactEmail('');
-      setOutcome('ACTIVE');
-      setOutcomeDate('');
-      setOutcomeNotes('');
-      setAppliedDate('');
-      setUsedResumeId('');
-      setNotes('');
-      setEditingApplicationId('');
+      resetForm();
+      setIsFormExpanded(false);
+      setFocusFormAfterOpen(false);
 
       await loadData();
       setSuccessMessage(isEditing ? 'Opportunity updated.' : 'Opportunity created.');
@@ -707,9 +698,10 @@ export default function ApplicationsPage() {
     return dueDate.toLocaleDateString();
   }
 
-  function openNewOpportunityFormFromTableMode() {
-    setViewMode('card');
-    setFocusFormAfterModeSwitch(true);
+  function openNewOpportunityForm() {
+    resetForm();
+    setIsFormExpanded(true);
+    setFocusFormAfterOpen(true);
   }
 
   function renderOpportunityCard(application: Application) {
@@ -994,11 +986,7 @@ export default function ApplicationsPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => {
-                startEdit(application);
-                setViewMode('card');
-                setFocusFormAfterModeSwitch(true);
-              }}
+              onClick={() => startEdit(application)}
               className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-600 dark:text-slate-200"
             >
               Edit
@@ -1043,7 +1031,7 @@ export default function ApplicationsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <div className="mx-auto max-w-5xl px-6 py-10">
+      <div className="mx-auto max-w-screen-2xl px-6 py-10">
         <header className="mb-8">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Opportunities</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Track applications, outreach, and follow-ups in one place.</p>
@@ -1059,15 +1047,18 @@ export default function ApplicationsPage() {
           />
         ) : null}
 
-        <div className={viewMode === 'card' ? 'grid gap-8 lg:grid-cols-[1.1fr_0.9fr]' : 'space-y-6'}>
-          {viewMode === 'card' ? (
-          <section ref={formSectionRef} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="space-y-6">
+          {isFormExpanded ? (
+          <section ref={formSectionRef} className="min-w-0 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               {editingApplicationId ? 'Edit opportunity' : 'New opportunity'}
             </h2>
 
-            <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
-              <div className="grid gap-4 sm:grid-cols-2">
+            <form
+              className="mt-4 min-w-0 space-y-4 [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 dark:[&_label]:text-slate-200 dark:[&_input]:border-slate-600 dark:[&_input]:bg-slate-800 dark:[&_input]:text-slate-100 dark:[&_select]:border-slate-600 dark:[&_select]:bg-slate-800 dark:[&_select]:text-slate-100 dark:[&_textarea]:border-slate-600 dark:[&_textarea]:bg-slate-800 dark:[&_textarea]:text-slate-100"
+              onSubmit={handleSubmit}
+            >
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="opportunityType">
                     Opportunity type
@@ -1099,7 +1090,7 @@ export default function ApplicationsPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="title">
                     Title
@@ -1127,7 +1118,7 @@ export default function ApplicationsPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="jobUrl">
                     Job URL
@@ -1163,7 +1154,7 @@ export default function ApplicationsPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="contactEmail">
                     Contact email
@@ -1196,7 +1187,7 @@ export default function ApplicationsPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="outcomeDate">
                     Outcome date
@@ -1308,7 +1299,7 @@ export default function ApplicationsPage() {
                 <button
                   type="button"
                   onClick={cancelEdit}
-                  className="ml-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                  className="ml-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-600 dark:text-slate-200"
                 >
                   Cancel edit
                 </button>
@@ -1317,17 +1308,28 @@ export default function ApplicationsPage() {
           </section>
           ) : null}
 
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-4">
+          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Your opportunities</h2>
               <div className="flex flex-wrap items-center justify-end gap-3">
-                {viewMode === 'table' ? (
+                {!isFormExpanded ? (
                   <button
                     type="button"
-                    onClick={openNewOpportunityFormFromTableMode}
+                    onClick={openNewOpportunityForm}
                     className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     New opportunity
+                  </button>
+                ) : !editingApplicationId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForm();
+                      setIsFormExpanded(false);
+                    }}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Close form
                   </button>
                 ) : null}
                 <div className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700">
