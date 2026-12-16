@@ -18,7 +18,6 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ci-secret-for-build-only
-      OPENAI_API_KEY: ""
 
     steps:
       - name: Checkout

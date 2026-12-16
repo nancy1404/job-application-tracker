@@ -32,7 +32,6 @@ export default function HomePage() {
             <li>Set reminders</li>
           </ul>
 
-          <p className="mt-5 text-xs text-slate-500">Optional AI match insights are also available after sign-in.</p>
         </section>
       </div>
     </main>

@@ -80,18 +80,7 @@ Set up at least one overdue or due-today reminder to trigger the dashboard alert
 - [ ] Mobile width (around 390px) is usable without horizontal overflow
 - [ ] Dashboard alert, weekly goals, and applications controls remain usable on mobile
 
-## 10) Optional AI Checks
-
-Only when `OPENAI_API_KEY` is configured.
-
-- [ ] Generate AI match insight from an opportunity + resume pair
-- [ ] Insight content renders without runtime errors
-
-If key is not configured:
-
-- [ ] Core app workflows remain fully usable
-
-## 11) Final Verification
+## 10) Final Verification
 
 ```bash
 npm run build

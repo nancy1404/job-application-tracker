@@ -57,17 +57,6 @@ type Reminder = {
   } | null;
 };
 
-type AiInsight = {
-  id: string;
-  applicationId: string;
-  resumeId: string;
-  matchScore: number;
-  summary?: string | null;
-  strengths?: string[] | null;
-  gaps?: string[] | null;
-  suggestions?: string[] | null;
-};
-
 type FollowUpTimingOption = 'THREE_DAYS' | 'ONE_WEEK' | 'TWO_WEEKS' | 'CUSTOM';
 
 const statusOptions = ['INTERESTED', 'SAVED', 'APPLIED', 'INTERVIEW', 'OFFER'];
@@ -279,11 +268,9 @@ export default function ApplicationsPage() {
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [generatingApplicationId, setGeneratingApplicationId] = useState('');
   const [loadError, setLoadError] = useState('');
   const [formError, setFormError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [aiErrors, setAiErrors] = useState<Record<string, string>>({});
   const [editingApplicationId, setEditingApplicationId] = useState('');
   const [title, setTitle] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -311,8 +298,6 @@ export default function ApplicationsPage() {
   const [outreachStage, setOutreachStage] = useState('');
   const [usedResumeId, setUsedResumeId] = useState('');
   const [notes, setNotes] = useState('');
-  const [selectedResumeIds, setSelectedResumeIds] = useState<Record<string, string>>({});
-  const [aiInsights, setAiInsights] = useState<Record<string, AiInsight>>({});
   const [creatingReminderForId, setCreatingReminderForId] = useState('');
   const [reminderMessages, setReminderMessages] = useState<Record<string, string>>({});
   const [followUpTimingById, setFollowUpTimingById] = useState<Record<string, FollowUpTimingOption>>({});
@@ -364,25 +349,6 @@ export default function ApplicationsPage() {
       setCompanies(companiesData.companies ?? []);
       setResumes(resumesData.resumes ?? []);
       setReminders(remindersData.reminders ?? []);
-
-      if (resumesData.resumes?.length) {
-        setSelectedResumeIds((currentSelections) => {
-          const nextSelections = { ...currentSelections };
-          const validResumeIds = new Set((resumesData.resumes ?? []).map((resume) => resume.id));
-
-          for (const application of applicationsData.applications ?? []) {
-            if (!nextSelections[application.id]) {
-              if (application.usedResumeId && validResumeIds.has(application.usedResumeId)) {
-                nextSelections[application.id] = application.usedResumeId;
-              } else {
-                nextSelections[application.id] = resumesData.resumes[0].id;
-              }
-            }
-          }
-
-          return nextSelections;
-        });
-      }
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Could not load opportunities.');
     } finally {
@@ -509,62 +475,6 @@ export default function ApplicationsPage() {
 
   function cancelEdit() {
     resetForm();
-  }
-
-  function getSelectedResumeId(applicationId: string) {
-    return selectedResumeIds[applicationId] ?? resumes[0]?.id ?? '';
-  }
-
-  async function generateAiInsight(application: Application) {
-    setAiErrors((currentErrors) => {
-      const nextErrors = { ...currentErrors };
-      delete nextErrors[application.id];
-      return nextErrors;
-    });
-
-    const selectedResumeId = getSelectedResumeId(application.id);
-
-    if (!selectedResumeId) {
-      setAiErrors((currentErrors) => ({
-        ...currentErrors,
-        [application.id]: 'Select a resume first.',
-      }));
-      return;
-    }
-
-    setGeneratingApplicationId(application.id);
-
-    try {
-      const response = await fetch('/api/ai-insights', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          applicationId: application.id,
-          resumeId: selectedResumeId,
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(data.error ?? 'Failed to generate AI insight.');
-      }
-
-      setAiInsights((currentInsights) => ({
-        ...currentInsights,
-        [application.id]: data.insight as AiInsight,
-      }));
-    } catch (error) {
-      setAiErrors((currentErrors) => ({
-        ...currentErrors,
-        [application.id]:
-          error instanceof Error && error.message
-            ? error.message
-            : 'Failed to generate AI insight. Check your OpenAI configuration and try again.',
-      }));
-    } finally {
-      setGeneratingApplicationId('');
-    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -1058,86 +968,6 @@ export default function ApplicationsPage() {
           ) : null}
         </dl>
 
-        <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
-          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">AI insight</h4>
-
-          {resumes.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Create a resume first to generate an insight.</p>
-          ) : (
-            <div className="mt-3 space-y-3">
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" htmlFor={`resume-${application.id}`}>
-                  Resume
-                </label>
-                <select
-                  id={`resume-${application.id}`}
-                  value={getSelectedResumeId(application.id)}
-                  onChange={(event) =>
-                    setSelectedResumeIds((currentSelections) => ({
-                      ...currentSelections,
-                      [application.id]: event.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-                >
-                  <option value="">Select a resume</option>
-                  {resumes.map((resume) => (
-                    <option key={resume.id} value={resume.id}>
-                      {resume.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {aiErrors[application.id] ? <p className="text-sm text-red-600 dark:text-red-400">{aiErrors[application.id]}</p> : null}
-
-              <button
-                type="button"
-                onClick={() => generateAiInsight(application)}
-                disabled={generatingApplicationId === application.id}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-600 dark:text-slate-200"
-              >
-                {generatingApplicationId === application.id ? 'Generating...' : 'Generate AI Insight'}
-              </button>
-
-              {aiInsights[application.id] ? (
-                <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">Match score: {aiInsights[application.id].matchScore}</p>
-                  <p className="mt-2">{aiInsights[application.id].summary}</p>
-
-                  <div className="mt-3 space-y-2">
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">Strengths</p>
-                      <ul className="list-disc pl-5">
-                        {(aiInsights[application.id].strengths ?? []).map((item, index) => (
-                          <li key={index}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">Gaps</p>
-                      <ul className="list-disc pl-5">
-                        {(aiInsights[application.id].gaps ?? []).map((item, index) => (
-                          <li key={index}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">Suggestions</p>
-                      <ul className="list-disc pl-5">
-                        {(aiInsights[application.id].suggestions ?? []).map((item, index) => (
-                          <li key={index}>{item}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </div>
       </article>
     );
   }

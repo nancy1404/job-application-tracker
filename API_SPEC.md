@@ -161,33 +161,8 @@ Delete one user-owned reminder.
 
 ---
 
-## AI Insights
-
-### POST /api/ai-insights
-Generate and upsert an AI match insight for `(applicationId, resumeId)`.
-
-Request body:
-```json
-{
-  "applicationId": "app_1",
-  "resumeId": "resume_1"
-}
-```
-
-Behavior:
-- Requires ownership of both application and resume.
-- Uses OpenAI through `src/lib/ai.ts`.
-- Upserts `AiInsight` using unique `(applicationId, resumeId)`.
-- Returns `matchScore`, `summary`, `strengths`, `gaps`, `suggestions` in saved JSON fields.
-
-If `OPENAI_API_KEY` is missing:
-- Returns a safe `500` error: `OPENAI_API_KEY is not configured.`
-
----
-
 ## Ownership Checks
 - Applications: user-scoped
 - Companies: user-scoped
 - Resumes: user-scoped
 - Reminders: user-scoped
-- AI insight source entities (application/resume): user-scoped

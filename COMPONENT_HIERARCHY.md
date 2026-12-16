@@ -1,4 +1,4 @@
-# Component Hierarchy for Job Application Tracker with AI Match Insights
+# Component Hierarchy for Job Application Tracker
 
 ## 1. App Routes / Pages (Next.js App Router)
 
@@ -27,10 +27,6 @@
   - Reminder list and reminder creation
 - `/analytics`
   - Optional dedicated analytics page if time allows
-
-### Optional future route
-- `/insights/[applicationId]`
-  - Dedicated AI insight detail view
 
 ---
 
@@ -100,7 +96,6 @@ These require an authenticated session via Auth.js:
   - `ApplicationStatusBadge`
   - `ApplicationMetaInfo`
   - `ApplicationDescriptionCard`
-  - `ResumeInsightPanel`
   - `ReminderList`
 
 ### Edit application page
@@ -251,30 +246,6 @@ Company is a separate model, so the UI should make it easy to either:
 
 ---
 
-## 9. AI Match Insight Components
-
-### Insight trigger and display
-- `GenerateInsightsButton`
-- `AiInsightPanel`
-- `MatchScoreCard`
-- `StrengthsList`
-- `GapsList`
-- `SuggestionsList`
-- `InsightSummaryCard`
-
-### Insight state handling
-- `InsightLoadingState`
-- `InsightEmptyState`
-- `InsightErrorState`
-
-### Interaction flow
-- User opens an application detail page.
-- User selects a resume.
-- User clicks “Generate Match Insights”.
-- The app shows loading state.
-- The app displays stored insight if one already exists.
-- The app saves the new result to the database.
-
 ---
 
 ## 10. Dashboard Analytics Components
@@ -284,7 +255,6 @@ Company is a separate model, so the UI should make it easy to either:
   - Total Applications
   - Applied Today / This Week
   - Upcoming Reminders
-  - Insights Generated
 
 ### Charts
 - `ApplicationStatusChart`
@@ -317,13 +287,6 @@ Company is a separate model, so the UI should make it easy to either:
   - name, website, location
 - `reminderSchema`
   - title, dueDate, notes, applicationId
-- `aiInsightRequestSchema`
-  - applicationId, resumeId
-
-### Validation rule notes
-- `description` should be optional in the form, but the AI route should validate it before calling OpenAI.
-- `matchScore` should be validated as an integer between 0 and 100 in server-side logic.
-
 ---
 
 ## 12. Client vs Server Component Decisions
@@ -348,7 +311,6 @@ Use client components for:
 - charts with interactivity
 - modals/dialogs
 - reminder toggles
-- insight generation button and loading state
 
 ### Rule of thumb
 - Server component for data display
@@ -404,9 +366,6 @@ src/
     reminders/
       ReminderList.tsx
       ReminderForm.tsx
-    insights/
-      AiInsightPanel.tsx
-      MatchScoreCard.tsx
     dashboard/
       DashboardSummaryCards.tsx
       ApplicationStatusChart.tsx
@@ -422,7 +381,6 @@ src/
       applications.ts
       resumes.ts
       reminders.ts
-      insights.ts
   types/
     index.ts
 ```
@@ -440,7 +398,6 @@ For this MVP, avoid a heavy global state library.
   - selected resume
   - current filter/sort
   - open dialogs
-  - loading state for AI generation
   - optimistic updates for reminders and status changes
 
 ### Why this is appropriate
@@ -466,13 +423,11 @@ Use route handlers or server actions for mutations:
 - create/update/delete application
 - create/update/delete reminder
 - save resume
-- generate AI insight
 
 ### Client-side fetching
 Use client-side fetches only when needed for:
 - form submissions
 - inline updates after mutation
-- refreshing insight results
 
 ### Recommended pattern
 - Server component loads initial data.
@@ -512,8 +467,7 @@ flowchart TD
     I --> I1[ApplicationHeader]
     I --> I2[ApplicationMetaInfo]
     I --> I3[ApplicationDescriptionCard]
-    I --> I4[AiInsightPanel]
-    I --> I5[ReminderList]
+    I --> I4[ReminderList]
 
     J --> H1
 
@@ -537,7 +491,7 @@ To keep the project realistic for a 3-week MVP, focus on these screens first:
 1. Dashboard
 2. Applications list
 3. New/edit application form
-4. Application detail page with AI insight panel
+4. Application detail page
 5. Resume manager
 6. Reminders page
 
@@ -556,7 +510,7 @@ To keep the project realistic for a 3-week MVP, focus on these screens first:
 2. Build auth pages and protected route wrapper
 3. Build dashboard shell and summary cards
 4. Build application list and create/edit form
-5. Build application detail page and AI insight panel
+5. Build application detail page
 6. Build resume manager
 7. Build reminders page
 8. Add charts and polish the UI
@@ -571,6 +525,5 @@ The best MVP component structure is:
 - one main application flow from list → detail → edit,
 - a compact resume manager,
 - a reminder page,
-- and an AI insight panel on the application detail view.
 
 This offers a polished portfolio demo without turning the app into a large product.

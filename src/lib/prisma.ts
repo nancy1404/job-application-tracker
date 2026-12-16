@@ -31,7 +31,6 @@ export type ResumeRecord = Prisma.ResumeGetPayload<{}>;
 export type CompanyRecord = Prisma.CompanyGetPayload<{}>;
 export type JobApplicationRecord = Prisma.JobApplicationGetPayload<{}>;
 export type ReminderRecord = Prisma.ReminderGetPayload<{}>;
-export type AiInsightRecord = Prisma.AiInsightGetPayload<{}>;
 
 export async function getUserById(userId: string) {
   return prisma.user.findUnique({ where: { id: userId } });
@@ -66,12 +65,5 @@ export async function listUserReminders(userId: string) {
   return prisma.reminder.findMany({
     where: { userId },
     orderBy: { dueDate: 'asc' },
-  });
-}
-
-export async function listUserAiInsights(userId: string) {
-  return prisma.aiInsight.findMany({
-    where: { userId },
-    orderBy: { generatedAt: 'desc' },
   });
 }

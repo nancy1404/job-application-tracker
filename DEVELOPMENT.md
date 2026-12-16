@@ -4,7 +4,6 @@
 - Node.js 20+
 - npm or pnpm
 - A Neon PostgreSQL database
-- An OpenAI API key (optional for local development)
 - A Vercel account for deployment
 
 ## Local Setup
@@ -26,12 +25,9 @@ Create the following values in your environment:
 DATABASE_URL=your-neon-url
 NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=your-random-secret
-OPENAI_API_KEY=your-openai-key
 ```
 
 Notes:
-- `OPENAI_API_KEY` is optional if you are not testing AI generation.
-- Without `OPENAI_API_KEY`, AI insight generation returns `OPENAI_API_KEY is not configured.` while the rest of the app remains usable.
 - Never commit `.env`.
 - In production, set `DATABASE_URL` to your Neon production connection string.
 - In production, set `NEXTAUTH_URL` to your deployed Vercel URL.
@@ -89,7 +85,6 @@ Recommended checks during development:
 - Manually test sign-in/sign-up flows
 - Test CRUD for applications
 - Test reminder creation/completion
-- Test AI insight generation with a valid job description
 - Verify dashboard analytics render correctly
 
 Suggested commands:
@@ -106,14 +101,12 @@ npm run build
    - `DATABASE_URL`
    - `NEXTAUTH_URL`
    - `NEXTAUTH_SECRET`
-   - `OPENAI_API_KEY`
 5. Trigger a deployment.
-6. Verify auth, database access, and AI route behavior in production.
+6. Verify auth, database access, and core application workflows in production.
 
 Production notes:
 - Use your Neon production connection string for `DATABASE_URL`.
 - Set `NEXTAUTH_URL` to your Vercel production domain (for example `https://your-app.vercel.app`).
-- `OPENAI_API_KEY` is optional unless real AI generation is required.
 
 ## Production Checklist
 - `npm run build` passes.
@@ -151,10 +144,6 @@ Production notes:
 - Create a reminder linked to an application.
 - Edit a reminder and verify updates persist.
 - Delete a reminder and verify removal.
-
-### AI insight checks
-- From `/applications`, click `Generate AI Insight`.
-- With `OPENAI_API_KEY` missing, verify a safe error is shown: `OPENAI_API_KEY is not configured.`
 
 ### Database verification
 - Run `npx prisma studio` and verify expected records exist for:

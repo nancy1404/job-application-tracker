@@ -224,10 +224,6 @@ export const createReminderSchema = z.object({
 
 export const updateReminderSchema = createReminderSchema.partial();
 
-export const createAiInsightRequestSchema = z.object({
-  resumeId: z.string().trim().min(1, 'Resume is required'),
-});
-
 export const weeklyGoalInputSchema = z.object({
   goalType: z.nativeEnum(WeeklyGoalType),
   targetCount: z.coerce.number().int().min(1, 'Target count must be at least 1').max(99, 'Target count must be 99 or less'),
@@ -283,7 +279,6 @@ export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
 export type CreateReminderInput = z.infer<typeof createReminderSchema>;
 export type UpdateReminderInput = z.infer<typeof updateReminderSchema>;
-export type CreateAiInsightRequestInput = z.infer<typeof createAiInsightRequestSchema>;
 export type WeeklyGoalInput = z.infer<typeof weeklyGoalInputSchema>;
 export type WeeklyGoalsUpsertInput = z.infer<typeof weeklyGoalsUpsertSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

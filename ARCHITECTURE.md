@@ -1,7 +1,7 @@
-# Architecture: Job Application Tracker with AI Match Insights
+# Architecture: Job Application Tracker
 
 ## 1. Overview
-This project is a polished 3-week portfolio MVP for individual job seekers. It allows users to sign in, manage job applications, save resume text, save job descriptions, generate AI-based match insights, create reminders, and view dashboard analytics.
+This project is a portfolio application for individual job seekers. It allows users to sign in, manage opportunities and resumes, create reminders, and view dashboard analytics.
 
 The architecture is intentionally practical and not over-engineered. It prioritizes shipping a working, deployable product with modern full-stack patterns.
 
@@ -12,7 +12,7 @@ The architecture is intentionally practical and not over-engineered. It prioriti
 ### Frontend layer
 - Built with Next.js + TypeScript
 - Uses the App Router
-- Renders pages for authentication, dashboard, applications, resume, reminders, and AI insights
+- Renders pages for authentication, dashboard, applications, resumes, reminders, and calendar
 - Communicates with the backend through Next.js Route Handlers
 
 ### API/backend layer
@@ -22,21 +22,16 @@ The architecture is intentionally practical and not over-engineered. It prioriti
   - CRUD for applications
   - resume text storage
   - reminders
-  - AI insight generation
   - dashboard analytics
 - Validates input using Zod
 
 ### Database layer
 - PostgreSQL hosted on Neon
-- Stores users, applications, companies, resumes, reminders, and AI insight results
+- Stores users, applications, companies, resumes, reminders, and weekly goals. The legacy `AiInsight` table is retained but unused by the active application.
 
 ### Authentication/session layer
 - Auth.js manages login, session, and protected routes
 - Sessions are tied to the authenticated user
-
-### AI service layer
-- OpenAI API is called only when the user clicks “Generate Match Insights”
-- AI output is validated and stored so users can view previous results without regenerating
 
 ### Deployment layer
 - Vercel hosts the Next.js app and API routes
@@ -53,7 +48,6 @@ flowchart LR
     F --> A[Next.js Route Handlers]
     A --> P[Prisma ORM]
     P --> D[(Neon PostgreSQL)]
-    A --> AI[OpenAI API]
     A --> Auth[Auth.js Session Layer]
     F --> V[Vercel Hosting]
 ```
@@ -91,28 +85,14 @@ flowchart LR
 4. Prisma stores the latest resume snapshot for the user.
 5. The UI confirms it was saved.
 
-### E. Generating AI match insights
-1. User selects an application and clicks “Generate Match Insights”.
-2. Frontend sends the resume text and job description to the AI route.
-3. The backend constructs a prompt.
-4. OpenAI returns structured analysis.
-5. Backend validates the output.
-6. Prisma stores the AI insight result linked to the application and user.
-7. Frontend displays the insights.
-
-### F. Saving and viewing AI match results
-1. After generation, the result is stored in the database.
-2. Future visits load the saved result instead of calling the API again.
-3. Users can review previous analysis without extra cost.
-
-### G. Creating and completing reminders
+### E. Creating and completing reminders
 1. User creates a reminder with title, date, and notes.
 2. Frontend sends it to the reminders API route.
 3. Prisma stores the reminder for the current user.
 4. User can later mark it completed.
 5. The reminder status updates in the database.
 
-### H. Loading dashboard analytics
+### F. Loading dashboard analytics
 1. User opens the dashboard.
 2. Frontend requests analytics data from the analytics route.
 3. Backend aggregates counts by stage and recent activity.
@@ -174,16 +154,6 @@ Responsibilities:
 - Create reminders for follow-up or interviews
 - Mark reminders as completed
 
-### AI insight routes
-- POST /api/ai-insights/generate
-- GET /api/ai-insights/:applicationId
-- GET /api/ai-insights
-
-Responsibilities:
-- Trigger AI analysis only on explicit user action
-- Validate and save AI results
-- Return previous saved results
-
 ### Analytics routes
 - GET /api/analytics/dashboard
 
@@ -207,7 +177,6 @@ Responsibilities:
 - /applications/[id]
 - /resume
 - /reminders
-- /insights/[applicationId]
 
 ### Page-level components
 - Sign-in page
@@ -218,7 +187,6 @@ Responsibilities:
 - New application page
 - Resume page
 - Reminders page
-- AI insights page
 
 ### Shared UI components
 - App layout
@@ -236,20 +204,12 @@ Responsibilities:
 - Application form
 - Resume form
 - Reminder form
-- AI insight trigger panel
 
 ### Dashboard components
 - Summary cards
 - Stage breakdown chart
 - Recent applications list
 - Upcoming reminders list
-
-### AI insight components
-- Match score card
-- Strengths section
-- Gaps section
-- Suggestions section
-- “Generate Match Insights” button
 
 ---
 
@@ -324,7 +284,7 @@ Example access rule:
 - notes
 - createdAt
 
-#### AIInsight
+#### AiInsight (legacy table; inactive)
 - id
 - userId
 - applicationId
@@ -335,9 +295,9 @@ Example access rule:
 - createdAt
 
 ### Relationship summary
-- One User has many Applications, Reminders, Resumes, and AIInsights
+- One User has many Applications, Reminders, Resumes, and legacy AiInsights
 - One Application belongs to one User and may belong to one Company
-- One AIInsight belongs to one Application and one User
+- A legacy AiInsight belongs to one Application and one User
 
 ### Database access pattern
 - Read operations fetch data for the authenticated user only
@@ -346,48 +306,9 @@ Example access rule:
 
 ---
 
-## 9. AI Integration Flow
+## 9. Retained Legacy Data
 
-### Prompt construction
-The backend builds a concise prompt containing:
-- the user’s saved resume text
-- the selected job description
-- instructions to return a structured JSON result
-
-Example fields:
-- matchScore
-- strengths
-- gaps
-- suggestions
-
-### OpenAI API call
-- The AI call happens only when the user clicks “Generate Match Insights”
-- The backend sends the prompt to OpenAI from a server-side route handler
-
-### Response validation
-- The AI response is validated with Zod
-- Invalid or incomplete output is rejected gracefully
-- If validation fails, the app shows a helpful error message
-
-### Error handling
-Common failures handled by the app:
-- missing OpenAI API key
-- empty resume or job description
-- rate limits
-- network failures
-- malformed AI response
-
-### Saving result to the database
-If the result is valid:
-- save it to AIInsight
-- associate it with the current application and user
-- return it to the frontend for display
-
-### Cost-control strategies
-- Only run AI on explicit button click
-- Reuse existing saved results when available
-- Avoid generating large extra content in v1
-- Keep prompts concise and focused
+The Prisma `AiInsight` model and `ai_insights` table remain in the database to preserve historical records. The active application has no AI insight UI, API route, or OpenAI integration.
 
 ---
 
@@ -399,7 +320,7 @@ REST is the better fit for this MVP.
 Why:
 - simpler to implement in Next.js Route Handlers
 - easier for a portfolio project to reason about
-- sufficient for CRUD, auth, reminders, analytics, and AI generation
+- sufficient for CRUD, auth, reminders, analytics, and dashboard data
 - faster to ship within 3 weeks
 
 GraphQL would add unnecessary complexity for this scope.
@@ -411,18 +332,13 @@ GraphQL would add unnecessary complexity for this scope.
 ### User data isolation
 - Every API request must verify the logged-in user
 - Database queries must always be filtered by the current user ID
-- Users cannot access another person’s applications or AI insights
+- Users cannot access another person’s application or account data
 
 ### Environment variables
 Sensitive values should be stored in Vercel environment variables:
 - DATABASE_URL
-- OPENAI_API_KEY
 - AUTH_SECRET
 - AUTH_URL or NEXTAUTH_URL
-
-### Avoid exposing API keys
-- OpenAI requests must happen on the server
-- API keys must never be exposed to the browser
 
 ### Safe handling of resume/job text
 - Validate input length and format
@@ -442,7 +358,7 @@ Sensitive values should be stored in Vercel environment variables:
 ### How the app runs on Vercel
 - The Next.js frontend and API routes are deployed together on Vercel
 - Vercel handles HTTPS, routing, and hosting
-- The app uses server-side route handlers for auth and AI processing
+- The app uses server-side route handlers for authentication and application workflows
 
 ### How it connects to Neon
 - Prisma uses the Neon PostgreSQL connection string
@@ -450,7 +366,6 @@ Sensitive values should be stored in Vercel environment variables:
 
 ### Required environment variables
 - DATABASE_URL
-- OPENAI_API_KEY
 - AUTH_SECRET
 - AUTH_URL or NEXTAUTH_URL
 
@@ -458,7 +373,6 @@ Sensitive values should be stored in Vercel environment variables:
 - Prisma migrations must be run during deployment or setup
 - Ensure the Neon database is reachable from Vercel
 - Confirm auth redirects work correctly in production
-- Test AI route behavior with real API keys before launch
 
 ---
 
@@ -470,8 +384,6 @@ Sensitive values should be stored in Vercel environment variables:
 - Application stage tracking
 - Saving job description and company details
 - Resume text storage
-- One-click AI match insights
-- Saved AI results linked to applications
 - Reminder creation/completion
 - Basic dashboard analytics
 - Search/filtering by status/company/title
@@ -493,9 +405,8 @@ Sensitive values should be stored in Vercel environment variables:
 4. Implement application CRUD
 5. Add resume text persistence
 6. Add reminders
-7. Implement AI insight generation and persistence
-8. Build dashboard analytics and polished UI
-9. Deploy to Vercel and test end to end
+7. Build dashboard analytics and polished UI
+8. Deploy to Vercel and test end to end
 
 ---
 
@@ -506,7 +417,6 @@ The recommended architecture is:
 - PostgreSQL on Neon
 - Prisma ORM
 - Auth.js for authentication
-- OpenAI API for AI insights
 - Tailwind + shadcn/ui for UI
 - Zod + react-hook-form for validation
 - Recharts for charts

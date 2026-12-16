@@ -41,7 +41,6 @@ It is designed as a portfolio-ready capstone with strong fundamentals:
 - Consistent feedback UX: shared success/error/empty-state message patterns across key dashboard pages
 - Dashboard shell footer: subtle copyright line
 - App metadata and favicon branding: Application Tracker
-- Optional AI match insights per opportunity + resume pair
 
 ## Tech Stack
 
@@ -51,7 +50,6 @@ It is designed as a portfolio-ready capstone with strong fundamentals:
 - NextAuth v4 (credentials)
 - Zod validation
 - GitHub Actions (CI) + Vercel deployment
-- OpenAI API (optional feature)
 
 ## High-Level Data Model
 
@@ -61,13 +59,13 @@ Core entities:
 - Company
 - Resume
 - Reminder
-- AiInsight
+- AiInsight (legacy data retained; not used by the active application)
 
 Relationship overview:
 - A user owns many applications, resumes, reminders, and companies.
 - An application can link to one company and one used resume.
 - Reminders can be linked to an application.
-- AI insights are stored per application + resume pair.
+- Existing AI insight records remain stored per application + resume pair; the active application no longer generates or displays them.
 
 ## Local Setup
 
@@ -110,19 +108,9 @@ Set these in `.env` (never commit secrets):
 DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require"
 NEXTAUTH_URL="http://localhost:3000"
 NEXTAUTH_SECRET="replace-with-a-strong-random-secret"
-OPENAI_API_KEY="optional"
 ```
 
-Notes:
-- `OPENAI_API_KEY` is optional for the main product workflow.
-- Without `OPENAI_API_KEY`, AI insight generation is unavailable, but the rest of the app works normally.
-
-## AI Feature Scope
-
-AI is an optional enhancement, not the core product.
-
-Core product value is opportunity management (status/outcome, resumes, reminders, dashboard tracking).
-Optional AI match insights are available after sign-in when an API key is configured.
+Existing `AiInsight` database records are retained as legacy data. AI insight generation and display are not part of the active application.
 
 ## Deployment (Vercel)
 
@@ -132,7 +120,6 @@ Optional AI match insights are available after sign-in when an API key is config
   - `DATABASE_URL`
   - `NEXTAUTH_URL`
   - `NEXTAUTH_SECRET`
-  - `OPENAI_API_KEY` (optional)
 - Use Neon production connection string for `DATABASE_URL`
 - Set `NEXTAUTH_URL` to the deployed Vercel URL
 

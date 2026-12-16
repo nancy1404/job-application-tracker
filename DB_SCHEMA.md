@@ -1,4 +1,4 @@
-# PostgreSQL Database Schema for Job Application Tracker with AI Match Insights
+# PostgreSQL Database Schema for Application Tracker
 
 ## 1. Recommended Data Model
 
@@ -9,12 +9,10 @@ The Prisma schema uses @@map for table names, so table names are snake_case in P
 
 ### Core design principles
 - One authenticated user owns their data.
-- Applications are linked to a company and to zero or more reminders and AI insights.
+- Applications are linked to a company and to zero or more reminders. The database retains legacy AI insight records.
 - Resume versions are stored separately so the user can keep multiple drafts.
-- AI insights are generated on demand and saved for later reuse.
 - The schema favors clarity and practicality over over-engineering.
 - The app logic should enforce only one default resume per user.
-- The application code should validate matchScore as an integer from 0 to 100 using Zod.
 
 ### Tables / models
 
@@ -35,7 +33,7 @@ The Prisma schema uses @@map for table names, so table names are snake_case in P
 8. Reminder
    - Stores follow-up or interview reminders.
 9. AiInsight
-   - Stores AI-generated match analysis for a specific application and resume.
+   - Retains historical match analysis for a specific application and resume; the active application no longer generates or reads these records.
 
 ---
 
@@ -175,31 +173,26 @@ A separate table would be overkill for this scope because:
 
 ---
 
-## 4. AI Insight Storage Design
+## 4. Legacy AiInsight Storage (Retained)
 
-### Recommendation: Store the main result fields directly in AiInsight
-For v1, this is the simplest and most practical design.
+The existing `ai_insights` table and its historical records remain unchanged. This table is not used by the active application.
 
-### Store these fields
+### Existing fields
 - matchScore: integer 0–100
 - summary: short summary string
 - strengths: JSON array of strings
 - gaps: JSON array of strings
 - suggestions: JSON array of strings
-- rawResponse: optional full JSON response from OpenAI
-- modelName: model used for generation
+- rawResponse: optional stored JSON response
+- modelName: model recorded for the historical result
 - generatedAt: timestamp
 
-### Why not separate tables for each AI field?
-A separate table would be unnecessary for a small MVP because the insight is naturally treated as one record per application+resume pair.
-
-### Relationship design
+### Existing relationships
 - One AiInsight belongs to one application.
 - One AiInsight belongs to one resume.
 - One user can have many AI insights.
 
-### Constraint suggestion
-To prevent duplicate generation for the same application+resume pairing, add a unique constraint on (applicationId, resumeId).
+The table has a unique constraint on `(applicationId, resumeId)` and an index on `(userId, applicationId)`.
 
 ---
 
@@ -222,7 +215,7 @@ The schema supports the following analytics without needing extra tables:
   - or more simply, count of applications with status OFFER or INTERVIEW and compare against total applications.
 
 ### Recent activity
-- Use createdAt/updatedAt timestamps from JobApplication, Reminder, and AiInsight.
+- Use createdAt/updatedAt timestamps from JobApplication and Reminder.
 
 ---
 
@@ -376,11 +369,8 @@ The schema keeps isDefault so the app can support a single primary resume per us
 ### Why Company is separate
 The company is a reusable entity. Storing it separately avoids duplication and makes it easier to build future features like company history or employer tracking.
 
-### Why AiInsight is separate
-AI results are a distinct entity because they need their own lifecycle, timestamps, and possible future expansion.
-
-### Why matchScore is validated in application code
-The schema stores matchScore as an integer, but the app should validate it with Zod as an integer from 0 to 100 before saving or displaying it.
+### Why the AiInsight table remains
+The table is retained for historical data preservation. The active application does not create, display, or otherwise use these records.
 
 ### Why the schema stays simple for v1
 The MVP does not need:
@@ -398,7 +388,6 @@ Those can be added in v2.
 
 The schema can be expanded later to support:
 - resume file storage with object storage
-- multiple AI insight versions per application
 - recurring reminders
 - tags and custom labels
 - interview stages and interview notes
