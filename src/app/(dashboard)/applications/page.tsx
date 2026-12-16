@@ -994,7 +994,11 @@ export default function ApplicationsPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => startEdit(application)}
+              onClick={() => {
+                startEdit(application);
+                setViewMode('card');
+                setFocusFormAfterModeSwitch(true);
+              }}
               className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-600 dark:text-slate-200"
             >
               Edit
