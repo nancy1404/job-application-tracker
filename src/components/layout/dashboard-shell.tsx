@@ -4,6 +4,7 @@ import { AccountPanel } from '@/components/layout/account-panel';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard' },
+  { href: '/calendar', label: 'Calendar' },
   { href: '/applications', label: 'Applications' },
   { href: '/resumes', label: 'Resumes' },
   { href: '/reminders', label: 'Reminders' },

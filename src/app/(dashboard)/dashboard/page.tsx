@@ -3,6 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
+import {
+  buildCalendarEvents,
+  formatCalendarEventDate,
+  isCalendarEventUpcoming,
+} from '@/lib/calendar-events';
 
 type Company = {
   id: string;
@@ -17,6 +22,9 @@ type Application = {
   outcome?: string | null;
   createdAt?: string;
   appliedDate?: string | null;
+  outcomeDate?: string | null;
+  applicationDeadline?: string | null;
+  expectedStartDate?: string | null;
   company?: Company | null;
 };
 
@@ -523,6 +531,10 @@ export default function DashboardPage() {
     .filter((reminder) => reminder.status === 'PENDING' && new Date(reminder.dueDate) >= now)
     .sort((left, right) => new Date(left.dueDate).getTime() - new Date(right.dueDate).getTime())
     .slice(0, 3);
+  const upcomingCalendarEvents = buildCalendarEvents(applications, reminders)
+    .filter((event) => event.kind === 'DEADLINE' || event.kind === 'REMINDER')
+    .filter((event) => isCalendarEventUpcoming(event, now))
+    .slice(0, 5);
 
   const recentApplications = [...applications]
     .sort((left, right) => {
@@ -1115,7 +1127,7 @@ export default function DashboardPage() {
                 </Link>
               </div>
 
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid gap-4">
                 <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 dark:border-rose-900/60 dark:bg-rose-950/40">
                   <h3 className="text-sm font-semibold text-rose-800 dark:text-rose-200">Overdue</h3>
                   {overdueReminders.length === 0 ? (
@@ -1124,22 +1136,6 @@ export default function DashboardPage() {
                     <div className="mt-2 space-y-2">
                       {overdueReminders.slice(0, 3).map((reminder) => (
                         <article key={reminder.id} className="rounded-md border border-rose-200/80 bg-white/70 p-3 dark:border-rose-900/60 dark:bg-rose-950/30">
-                          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{reminder.title}</p>
-                          <p className="text-xs text-slate-600 dark:text-slate-300">Due {formatDateTime(reminder.dueDate)}</p>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-900/60 dark:bg-sky-950/40">
-                  <h3 className="text-sm font-semibold text-sky-800 dark:text-sky-200">Upcoming</h3>
-                  {upcomingReminders.length === 0 ? (
-                    <p className="mt-2 text-sm text-sky-700/90 dark:text-sky-200/90">No upcoming reminders.</p>
-                  ) : (
-                    <div className="mt-2 space-y-2">
-                      {upcomingReminders.map((reminder) => (
-                        <article key={reminder.id} className="rounded-md border border-sky-200/80 bg-white/70 p-3 dark:border-sky-900/60 dark:bg-sky-950/30">
                           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{reminder.title}</p>
                           <p className="text-xs text-slate-600 dark:text-slate-300">Due {formatDateTime(reminder.dueDate)}</p>
                         </article>
@@ -1182,27 +1178,27 @@ export default function DashboardPage() {
 
               <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Upcoming reminders</h2>
-                  <Link href="/reminders" className="text-sm font-medium text-slate-900 underline dark:text-slate-100">
-                    View all
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Upcoming deadlines &amp; reminders</h2>
+                  <Link href="/calendar" className="text-sm font-medium text-slate-900 underline dark:text-slate-100">
+                    Open calendar
                   </Link>
                 </div>
 
-                {upcomingReminders.length === 0 ? (
-                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">No upcoming reminders.</p>
+                {upcomingCalendarEvents.length === 0 ? (
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">No upcoming deadlines or reminders.</p>
                 ) : (
                   <div className="mt-4 space-y-3">
-                    {upcomingReminders.map((reminder) => (
-                      <article key={reminder.id} className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-                        <h3 className="font-medium text-slate-900 dark:text-slate-100">{reminder.title}</h3>
-                        <p className="text-sm text-slate-600 dark:text-slate-300">Due {formatDate(reminder.dueDate)}</p>
-                        {reminder.application ? (
-                          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                            Linked to {reminder.application.title}
-                            {reminder.application.company?.name ? ` · ${reminder.application.company.name}` : ''}
-                          </p>
-                        ) : null}
-                      </article>
+                    {upcomingCalendarEvents.map((event) => (
+                      <Link key={event.id} href={event.destinationUrl} className="block rounded-lg border border-slate-200 p-3 transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+                            {event.kind === 'DEADLINE' ? 'Deadline' : 'Reminder'}
+                          </span>
+                          <time className="text-xs text-slate-500 dark:text-slate-400">{formatCalendarEventDate(event)}</time>
+                        </div>
+                        <h3 className="mt-1 font-medium text-slate-900 dark:text-slate-100">{event.title}</h3>
+                        {event.subtitle ? <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{event.subtitle}</p> : null}
+                      </Link>
                     ))}
                   </div>
                 )}
