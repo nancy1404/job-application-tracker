@@ -23,6 +23,18 @@ type Application = {
   outcome?: string;
   outcomeDate?: string | null;
   outcomeNotes?: string | null;
+  employmentArrangement?: string | null;
+  compensationStatus?: string | null;
+  compensationMin?: string | number | null;
+  compensationMax?: string | number | null;
+  compensationCurrency?: string | null;
+  compensationPeriod?: string | null;
+  applicationDeadline?: string | null;
+  expectedStartDate?: string | null;
+  degreeType?: string | null;
+  entryTerm?: string | null;
+  entryYear?: number | null;
+  outreachStage?: string | null;
   jobUrl?: string | null;
   description?: string | null;
   status: string;
@@ -64,7 +76,34 @@ const opportunityTypeOptions = [
   { value: 'JOB', label: 'Job' },
   { value: 'INTERNSHIP', label: 'Internship' },
   { value: 'RESEARCH', label: 'Research / Lab' },
+  { value: 'PROFESSOR_OUTREACH', label: 'Undergraduate Professor Outreach' },
+  { value: 'GRADUATE_PROFESSOR_OUTREACH', label: 'Graduate Professor Outreach' },
+  { value: 'GRADUATE_PROGRAM', label: 'Graduate Program' },
   { value: 'OTHER_OUTREACH', label: 'Other Outreach' },
+];
+const employmentArrangementOptions = [
+  { value: 'FULL_TIME', label: 'Full-time' },
+  { value: 'PART_TIME', label: 'Part-time' },
+  { value: 'CONTRACT', label: 'Contract' },
+  { value: 'TEMPORARY', label: 'Temporary' },
+  { value: 'OTHER', label: 'Other' },
+];
+const compensationPeriodOptions = [
+  { value: 'HOUR', label: 'Hour' },
+  { value: 'DAY', label: 'Day' },
+  { value: 'WEEK', label: 'Week' },
+  { value: 'MONTH', label: 'Month' },
+  { value: 'YEAR', label: 'Year' },
+  { value: 'ONE_TIME', label: 'One-time' },
+];
+const graduateOpportunityTypes = ['GRADUATE_PROFESSOR_OUTREACH', 'GRADUATE_PROGRAM'];
+const graduateOutreachStages = [
+  { value: 'NOT_CONTACTED', label: 'Not contacted' },
+  { value: 'EMAIL_SENT', label: 'Email sent' },
+  { value: 'REPLIED', label: 'Replied' },
+  { value: 'MEETING_SCHEDULED', label: 'Meeting scheduled' },
+  { value: 'MEETING_COMPLETED', label: 'Meeting completed' },
+  { value: 'CLOSED', label: 'Closed' },
 ];
 const outcomeOptions = ['ACTIVE', 'ACCEPTED', 'REJECTED', 'NO_RESPONSE', 'WITHDRAWN', 'ARCHIVED'];
 
@@ -78,6 +117,11 @@ function getOpportunityTypeLabel(value?: string) {
     case 'LAB':
       return 'Research / Lab';
     case 'PROFESSOR_OUTREACH':
+      return 'Undergraduate Professor Outreach';
+    case 'GRADUATE_PROFESSOR_OUTREACH':
+      return 'Graduate Professor Outreach';
+    case 'GRADUATE_PROGRAM':
+      return 'Graduate Program';
     case 'OTHER_OUTREACH':
       return 'Other Outreach';
     default:
@@ -94,11 +138,55 @@ function normalizeOpportunityTypeForForm(value?: string) {
       return 'RESEARCH';
     case 'PROFESSOR_OUTREACH':
     case 'OTHER_OUTREACH':
-      return 'OTHER_OUTREACH';
+    case 'PROFESSOR_OUTREACH':
+    case 'GRADUATE_PROFESSOR_OUTREACH':
+    case 'GRADUATE_PROGRAM':
+      return value;
     case 'JOB':
     default:
       return 'JOB';
   }
+}
+
+function isGraduateOpportunityType(value: string) {
+  return graduateOpportunityTypes.includes(value);
+}
+
+function formatEnumLabel(value?: string | null) {
+  return value ? value.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : '';
+}
+
+function formatCompensation(application: Application) {
+  if (application.compensationStatus === 'UNPAID') {
+    return 'Unpaid';
+  }
+
+  if (application.compensationStatus === 'UNKNOWN') {
+    return 'Unknown compensation';
+  }
+
+  const hasMinimum = application.compensationMin != null;
+  const hasMaximum = application.compensationMax != null;
+  const minimum = application.compensationMin;
+  const maximum = application.compensationMax;
+  const range = hasMinimum && hasMaximum
+    ? `${minimum}–${maximum}`
+    : hasMinimum
+      ? `${minimum}+`
+      : hasMaximum
+        ? `Up to ${maximum}`
+        : '';
+
+  if (!range) {
+    return application.compensationStatus === 'PAID' ? 'Paid' : '';
+  }
+
+  const currency = application.compensationCurrency ? `${application.compensationCurrency} ` : '';
+  const period = application.compensationPeriod
+    ? ` / ${compensationPeriodOptions.find((option) => option.value === application.compensationPeriod)?.label.toLowerCase() ?? formatEnumLabel(application.compensationPeriod).toLowerCase()}`
+    : '';
+
+  return `${currency}${range}${period}`;
 }
 
 function isFinalOutcome(value?: string) {
@@ -127,6 +215,15 @@ function formatDateForInput(value?: string | null) {
   }
 
   return new Date(value).toISOString().slice(0, 10);
+}
+
+function formatDateOnlyForDisplay(value?: string | null) {
+  if (!value) {
+    return '';
+  }
+
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString();
 }
 
 function formatDateTimeForInput(value?: Date) {
@@ -200,6 +297,18 @@ export default function ApplicationsPage() {
   const [outcomeDate, setOutcomeDate] = useState('');
   const [outcomeNotes, setOutcomeNotes] = useState('');
   const [appliedDate, setAppliedDate] = useState('');
+  const [employmentArrangement, setEmploymentArrangement] = useState('');
+  const [compensationStatus, setCompensationStatus] = useState('');
+  const [compensationMin, setCompensationMin] = useState('');
+  const [compensationMax, setCompensationMax] = useState('');
+  const [compensationCurrency, setCompensationCurrency] = useState('');
+  const [compensationPeriod, setCompensationPeriod] = useState('');
+  const [applicationDeadline, setApplicationDeadline] = useState('');
+  const [expectedStartDate, setExpectedStartDate] = useState('');
+  const [degreeType, setDegreeType] = useState('');
+  const [entryTerm, setEntryTerm] = useState('');
+  const [entryYear, setEntryYear] = useState('');
+  const [outreachStage, setOutreachStage] = useState('');
   const [usedResumeId, setUsedResumeId] = useState('');
   const [notes, setNotes] = useState('');
   const [selectedResumeIds, setSelectedResumeIds] = useState<Record<string, string>>({});
@@ -348,6 +457,18 @@ export default function ApplicationsPage() {
     setOutcomeDate('');
     setOutcomeNotes('');
     setAppliedDate('');
+    setEmploymentArrangement('');
+    setCompensationStatus('');
+    setCompensationMin('');
+    setCompensationMax('');
+    setCompensationCurrency('');
+    setCompensationPeriod('');
+    setApplicationDeadline('');
+    setExpectedStartDate('');
+    setDegreeType('');
+    setEntryTerm('');
+    setEntryYear('');
+    setOutreachStage('');
     setUsedResumeId('');
     setNotes('');
     setFormError('');
@@ -367,6 +488,18 @@ export default function ApplicationsPage() {
     setOutcomeDate(formatDateForInput(application.outcomeDate));
     setOutcomeNotes(application.outcomeNotes ?? '');
     setAppliedDate(formatDateForInput(application.appliedDate));
+    setEmploymentArrangement(application.employmentArrangement ?? '');
+    setCompensationStatus(application.compensationStatus ?? '');
+    setCompensationMin(application.compensationMin == null ? '' : String(application.compensationMin));
+    setCompensationMax(application.compensationMax == null ? '' : String(application.compensationMax));
+    setCompensationCurrency(application.compensationCurrency ?? '');
+    setCompensationPeriod(application.compensationPeriod ?? '');
+    setApplicationDeadline(formatDateForInput(application.applicationDeadline));
+    setExpectedStartDate(formatDateForInput(application.expectedStartDate));
+    setDegreeType(application.degreeType ?? '');
+    setEntryTerm(application.entryTerm ?? '');
+    setEntryYear(application.entryYear == null ? '' : String(application.entryYear));
+    setOutreachStage(application.outreachStage ?? '');
     setUsedResumeId(application.usedResumeId ?? application.usedResume?.id ?? '');
     setNotes(application.notes ?? '');
     setFormError('');
@@ -466,6 +599,18 @@ export default function ApplicationsPage() {
           outcomeDate: outcomeDate ? new Date(outcomeDate).toISOString() : undefined,
           outcomeNotes,
           appliedDate: appliedDate ? new Date(appliedDate).toISOString() : undefined,
+          employmentArrangement: employmentArrangement || null,
+          compensationStatus: compensationStatus || null,
+          compensationMin: compensationMin || null,
+          compensationMax: compensationMax || null,
+          compensationCurrency: compensationCurrency || null,
+          compensationPeriod: compensationPeriod || null,
+          applicationDeadline: applicationDeadline ? new Date(applicationDeadline).toISOString() : null,
+          expectedStartDate: expectedStartDate ? new Date(expectedStartDate).toISOString() : null,
+          degreeType: isGraduateOpportunityType(opportunityType) ? degreeType || null : null,
+          entryTerm: isGraduateOpportunityType(opportunityType) ? entryTerm || null : null,
+          entryYear: isGraduateOpportunityType(opportunityType) && entryYear ? Number(entryYear) : null,
+          outreachStage: opportunityType === 'GRADUATE_PROFESSOR_OUTREACH' ? outreachStage || null : null,
           usedResumeId: usedResumeId || null,
           notes,
         }),
@@ -839,6 +984,48 @@ export default function ApplicationsPage() {
               <dd>Applied: {new Date(application.appliedDate).toLocaleDateString()}</dd>
             </div>
           ) : null}
+          {application.employmentArrangement ? (
+            <div>
+              <dt className="sr-only">Employment arrangement</dt>
+              <dd>Arrangement: {formatEnumLabel(application.employmentArrangement)}</dd>
+            </div>
+          ) : null}
+          {formatCompensation(application) ? (
+            <div>
+              <dt className="sr-only">Compensation</dt>
+              <dd>Compensation: {formatCompensation(application)}</dd>
+            </div>
+          ) : null}
+          {application.applicationDeadline ? (
+            <div>
+              <dt className="sr-only">Application deadline</dt>
+              <dd>Deadline: {formatDateOnlyForDisplay(application.applicationDeadline)}</dd>
+            </div>
+          ) : null}
+          {application.expectedStartDate ? (
+            <div>
+              <dt className="sr-only">Expected start date</dt>
+              <dd>Expected start: {formatDateOnlyForDisplay(application.expectedStartDate)}</dd>
+            </div>
+          ) : null}
+          {application.degreeType || application.entryTerm || application.entryYear ? (
+            <div>
+              <dt className="sr-only">Graduate program details</dt>
+              <dd>
+                Program: {[
+                  application.degreeType === 'PHD' ? 'PhD' : application.degreeType,
+                  application.entryTerm ? formatEnumLabel(application.entryTerm) : '',
+                  application.entryYear,
+                ].filter(Boolean).join(' · ')}
+              </dd>
+            </div>
+          ) : null}
+          {application.outreachStage ? (
+            <div>
+              <dt className="sr-only">Outreach stage</dt>
+              <dd>Outreach: {graduateOutreachStages.find((stage) => stage.value === application.outreachStage)?.label ?? formatEnumLabel(application.outreachStage)}</dd>
+            </div>
+          ) : null}
           {application.outcomeDate ? (
             <div>
               <dt className="sr-only">Outcome date</dt>
@@ -961,6 +1148,24 @@ export default function ApplicationsPage() {
         <td className="px-3 py-3 align-top">
           <p className="font-medium text-slate-900 dark:text-slate-100">{application.title}</p>
           <p className="text-xs text-slate-600 dark:text-slate-300">{application.company?.name ?? 'No company'}</p>
+          <div className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+            {application.degreeType || application.entryTerm || application.entryYear ? (
+              <p>
+                {[
+                  application.degreeType === 'PHD' ? 'PhD' : application.degreeType,
+                  application.entryTerm ? formatEnumLabel(application.entryTerm) : '',
+                  application.entryYear,
+                ].filter(Boolean).join(' · ')}
+              </p>
+            ) : null}
+            {application.outreachStage ? (
+              <p>Outreach: {graduateOutreachStages.find((stage) => stage.value === application.outreachStage)?.label ?? formatEnumLabel(application.outreachStage)}</p>
+            ) : null}
+            {application.employmentArrangement ? <p>{formatEnumLabel(application.employmentArrangement)}</p> : null}
+            {formatCompensation(application) ? <p>{formatCompensation(application)}</p> : null}
+            {application.applicationDeadline ? <p>Deadline: {formatDateOnlyForDisplay(application.applicationDeadline)}</p> : null}
+            {application.expectedStartDate ? <p>Expected start: {formatDateOnlyForDisplay(application.expectedStartDate)}</p> : null}
+          </div>
           {application.jobUrl ? (
             <a
               className="mt-1 inline-flex text-xs text-slate-700 underline dark:text-slate-300"
@@ -1093,7 +1298,7 @@ export default function ApplicationsPage() {
               <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="title">
-                    Title
+                    Opportunity Title
                   </label>
                   <input
                     id="title"
@@ -1107,7 +1312,7 @@ export default function ApplicationsPage() {
 
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="companyName">
-                    Company name
+                    Company / School / Organization
                   </label>
                   <input
                     id="companyName"
@@ -1121,7 +1326,7 @@ export default function ApplicationsPage() {
               <div className="grid min-w-0 gap-4 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="jobUrl">
-                    Job URL
+                    Opportunity URL
                   </label>
                   <input
                     id="jobUrl"
@@ -1151,6 +1356,11 @@ export default function ApplicationsPage() {
                       <option value={status}>{`${status} (Legacy)`}</option>
                     ) : null}
                   </select>
+                  {status === 'SAVED' ? (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Available to apply to, but not submitted yet.</p>
+                  ) : status === 'INTERESTED' ? (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Interested, but unable to apply yet.</p>
+                  ) : null}
                 </div>
               </div>
 
@@ -1220,6 +1430,198 @@ export default function ApplicationsPage() {
 
                 <div />
               </div>
+
+              <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Employment and timing</legend>
+                <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="employmentArrangement">
+                      Employment arrangement
+                    </label>
+                    <select
+                      id="employmentArrangement"
+                      value={employmentArrangement}
+                      onChange={(event) => setEmploymentArrangement(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    >
+                      <option value="">Not specified</option>
+                      {employmentArrangementOptions.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="applicationDeadline">
+                      Application deadline
+                    </label>
+                    <input
+                      id="applicationDeadline"
+                      type="date"
+                      value={applicationDeadline}
+                      onChange={(event) => setApplicationDeadline(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="expectedStartDate">
+                      Expected start date
+                    </label>
+                    <input
+                      id="expectedStartDate"
+                      type="date"
+                      value={expectedStartDate}
+                      onChange={(event) => setExpectedStartDate(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="compensationStatus">
+                      Compensation
+                    </label>
+                    <select
+                      id="compensationStatus"
+                      value={compensationStatus}
+                      onChange={(event) => {
+                        const nextStatus = event.target.value;
+                        setCompensationStatus(nextStatus);
+                        if (nextStatus !== 'PAID') {
+                          setCompensationMin('');
+                          setCompensationMax('');
+                          setCompensationCurrency('');
+                          setCompensationPeriod('');
+                        }
+                      }}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    >
+                      <option value="">Not specified</option>
+                      <option value="PAID">Paid</option>
+                      <option value="UNPAID">Unpaid</option>
+                      <option value="UNKNOWN">Unknown</option>
+                    </select>
+                  </div>
+                </div>
+                {compensationStatus === 'PAID' || compensationMin || compensationMax || compensationCurrency || compensationPeriod ? (
+                  <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="compensationMin">Minimum</label>
+                      <input
+                        id="compensationMin"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={compensationMin}
+                        onChange={(event) => setCompensationMin(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="compensationMax">Maximum</label>
+                      <input
+                        id="compensationMax"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={compensationMax}
+                        onChange={(event) => setCompensationMax(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="compensationCurrency">Currency</label>
+                      <input
+                        id="compensationCurrency"
+                        value={compensationCurrency}
+                        maxLength={3}
+                        placeholder="USD"
+                        onChange={(event) => setCompensationCurrency(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="compensationPeriod">Pay period</label>
+                      <select
+                        id="compensationPeriod"
+                        value={compensationPeriod}
+                        onChange={(event) => setCompensationPeriod(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">Not specified</option>
+                        {compensationPeriodOptions.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : null}
+              </fieldset>
+
+              {isGraduateOpportunityType(opportunityType) ? (
+                <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                  <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Graduate program details</legend>
+                  <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="degreeType">Degree type</label>
+                      <select
+                        id="degreeType"
+                        value={degreeType}
+                        onChange={(event) => setDegreeType(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">Not specified</option>
+                        <option value="MS">MS</option>
+                        <option value="PHD">PhD</option>
+                        <option value="OTHER">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="entryTerm">Entry term</label>
+                      <select
+                        id="entryTerm"
+                        value={entryTerm}
+                        onChange={(event) => setEntryTerm(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">Not specified</option>
+                        <option value="SPRING">Spring</option>
+                        <option value="SUMMER">Summer</option>
+                        <option value="FALL">Fall</option>
+                        <option value="WINTER">Winter</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="entryYear">Entry year</label>
+                      <input
+                        id="entryYear"
+                        type="number"
+                        min="1900"
+                        max="2100"
+                        step="1"
+                        value={entryYear}
+                        onChange={(event) => setEntryYear(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  {opportunityType === 'GRADUATE_PROFESSOR_OUTREACH' ? (
+                    <div className="max-w-md">
+                      <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="outreachStage">Outreach stage</label>
+                      <select
+                        id="outreachStage"
+                        value={outreachStage}
+                        onChange={(event) => setOutreachStage(event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      >
+                        <option value="">Not specified</option>
+                        {graduateOutreachStages.map((stage) => (
+                          <option key={stage.value} value={stage.value}>{stage.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                </fieldset>
+              ) : null}
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="usedResumeId">

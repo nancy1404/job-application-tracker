@@ -86,6 +86,8 @@ export async function POST(request: Request) {
   const usedResumeId = data.usedResumeId ?? null;
   const appliedDateValue = data.appliedDate;
   const outcomeDateValue = data.outcomeDate;
+  const applicationDeadlineValue = data.applicationDeadline;
+  const expectedStartDateValue = data.expectedStartDate;
 
   if (companyId) {
     const company = await prisma.company.findFirst({
@@ -134,6 +136,19 @@ export async function POST(request: Request) {
           : appliedDateValue instanceof Date || typeof appliedDateValue === 'string'
             ? parseDate(appliedDateValue)
             : null,
+      employmentArrangement: data.employmentArrangement ?? null,
+      compensationStatus: data.compensationStatus ?? null,
+      compensationMin: data.compensationMin ?? null,
+      compensationMax: data.compensationMax ?? null,
+      compensationCurrency: data.compensationCurrency ?? null,
+      compensationPeriod: data.compensationPeriod ?? null,
+      applicationDeadline:
+        applicationDeadlineValue == null ? null : parseDate(applicationDeadlineValue),
+      expectedStartDate: expectedStartDateValue == null ? null : parseDate(expectedStartDateValue),
+      degreeType: data.degreeType ?? null,
+      entryTerm: data.entryTerm ?? null,
+      entryYear: data.entryYear ?? null,
+      outreachStage: data.outreachStage ?? null,
       notes: data.notes ?? null,
     },
     include: {

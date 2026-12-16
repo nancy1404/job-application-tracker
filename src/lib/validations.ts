@@ -1,4 +1,16 @@
-import { ApplicationStatus, OpportunityOutcome, OpportunityType, ReminderStatus, WeeklyGoalType } from '@prisma/client';
+import {
+  ApplicationStatus,
+  CompensationPeriod,
+  CompensationStatus,
+  EmploymentArrangement,
+  GraduateDegreeType,
+  GraduateEntryTerm,
+  GraduateOutreachStage,
+  OpportunityOutcome,
+  OpportunityType,
+  ReminderStatus,
+  WeeklyGoalType,
+} from '@prisma/client';
 import { z } from 'zod';
 
 const optionalEmptyString = z.preprocess((value) => {
@@ -33,6 +45,54 @@ const optionalDateInput = z.preprocess((value) => {
   return value;
 }, z.union([z.string().datetime(), z.date()]).optional());
 
+const emptyStringToNull = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? null : value;
+
+const nullableDateOnlyInput = z.preprocess(
+  (value) => (value == null ? null : emptyStringToNull(value)),
+  z
+    .union([
+      z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+        const date = new Date(`${value}T00:00:00.000Z`);
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+      }, 'Invalid date'),
+      z.string().datetime(),
+      z.date(),
+    ])
+    .nullable()
+    .optional()
+);
+
+const optionalNullableCompensationAmount = z.preprocess(
+  emptyStringToNull,
+  z
+    .union([
+      z
+        .number()
+        .finite()
+        .nonnegative()
+        .max(9999999999.99)
+        .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, 'Use no more than 2 decimal places.'),
+      z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/, 'Enter a valid non-negative amount.'),
+    ])
+    .nullable()
+    .optional()
+);
+
+const optionalNullableCurrency = z.preprocess(
+  emptyStringToNull,
+  z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code.').nullable().optional()
+);
+
+const nullableEntryYear = z.preprocess(
+  emptyStringToNull,
+  z
+    .union([z.number().int(), z.string().regex(/^\d{4}$/).transform(Number)])
+    .pipe(z.number().int().min(1900, 'Enter a year from 1900 to 2100.').max(2100, 'Enter a year from 1900 to 2100.'))
+    .nullable()
+    .optional()
+);
+
 const optionalDateTimeString = z.preprocess((value) => {
   if (value == null || (typeof value === 'string' && value.trim() === '')) {
     return undefined;
@@ -63,7 +123,7 @@ const optionalResumeFileSizeBytes = z.preprocess((value) => {
   return value;
 }, z.coerce.number().int().positive().max(5 * 1024 * 1024).optional());
 
-export const createApplicationSchema = z.object({
+const applicationFieldsSchema = z.object({
   title: z.string().trim().min(1, 'Title is required'),
   companyId: optionalEmptyString,
   usedResumeId: optionalEmptyString,
@@ -77,10 +137,60 @@ export const createApplicationSchema = z.object({
   outcomeDate: optionalDateInput,
   outcomeNotes: z.string().trim().optional(),
   appliedDate: optionalDateInput,
+  employmentArrangement: z.preprocess(
+    emptyStringToNull,
+    z.nativeEnum(EmploymentArrangement).nullable().optional()
+  ),
+  compensationStatus: z.preprocess(emptyStringToNull, z.nativeEnum(CompensationStatus).nullable().optional()),
+  compensationMin: optionalNullableCompensationAmount,
+  compensationMax: optionalNullableCompensationAmount,
+  compensationCurrency: optionalNullableCurrency,
+  compensationPeriod: z.preprocess(emptyStringToNull, z.nativeEnum(CompensationPeriod).nullable().optional()),
+  applicationDeadline: nullableDateOnlyInput,
+  expectedStartDate: nullableDateOnlyInput,
+  degreeType: z.preprocess(emptyStringToNull, z.nativeEnum(GraduateDegreeType).nullable().optional()),
+  entryTerm: z.preprocess(emptyStringToNull, z.nativeEnum(GraduateEntryTerm).nullable().optional()),
+  entryYear: nullableEntryYear,
+  outreachStage: z.preprocess(emptyStringToNull, z.nativeEnum(GraduateOutreachStage).nullable().optional()),
   notes: z.string().trim().optional(),
 });
 
-export const updateApplicationSchema = createApplicationSchema.partial();
+function validateCompensationRange(
+  data: {
+    compensationMin?: number | string | null;
+    compensationMax?: number | string | null;
+    opportunityType?: OpportunityType;
+    outreachStage?: GraduateOutreachStage | null;
+  },
+  context: z.RefinementCtx
+) {
+  if (
+    data.compensationMin != null &&
+    data.compensationMax != null &&
+    Number(data.compensationMin) > Number(data.compensationMax)
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['compensationMax'],
+      message: 'Maximum compensation must be greater than or equal to minimum compensation.',
+    });
+  }
+
+  if (
+    data.outreachStage != null &&
+    data.opportunityType !== undefined &&
+    data.opportunityType !== OpportunityType.GRADUATE_PROFESSOR_OUTREACH
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['outreachStage'],
+      message: 'Outreach stage is only available for graduate professor outreach opportunities.',
+    });
+  }
+}
+
+export const createApplicationSchema = applicationFieldsSchema.superRefine(validateCompensationRange);
+export const updateApplicationSchema = applicationFieldsSchema.partial().superRefine(validateCompensationRange);
 
 export const createResumeSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').default('Untitled Resume'),

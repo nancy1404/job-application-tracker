@@ -16,6 +16,51 @@ enum ApplicationStatus {
   ARCHIVED
 }
 
+enum EmploymentArrangement {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  TEMPORARY
+  OTHER
+}
+
+enum CompensationStatus {
+  PAID
+  UNPAID
+  UNKNOWN
+}
+
+enum CompensationPeriod {
+  HOUR
+  DAY
+  WEEK
+  MONTH
+  YEAR
+  ONE_TIME
+}
+
+enum GraduateDegreeType {
+  MS
+  PHD
+  OTHER
+}
+
+enum GraduateEntryTerm {
+  SPRING
+  SUMMER
+  FALL
+  WINTER
+}
+
+enum GraduateOutreachStage {
+  NOT_CONTACTED
+  EMAIL_SENT
+  REPLIED
+  MEETING_SCHEDULED
+  MEETING_COMPLETED
+  CLOSED
+}
+
 enum OpportunityType {
   JOB
   INTERNSHIP
@@ -23,6 +68,8 @@ enum OpportunityType {
   PROFESSOR_OUTREACH
   LAB
   OTHER_OUTREACH
+  GRADUATE_PROFESSOR_OUTREACH
+  GRADUATE_PROGRAM
 }
 
 enum OpportunityOutcome {
@@ -167,6 +214,18 @@ model JobApplication {
   outcomeDate     DateTime?
   outcomeNotes    String?
   appliedDate     DateTime?
+  employmentArrangement EmploymentArrangement?
+  compensationStatus    CompensationStatus?
+  compensationMin       Decimal?             @db.Decimal(12, 2)
+  compensationMax       Decimal?             @db.Decimal(12, 2)
+  compensationCurrency String?              @db.VarChar(3)
+  compensationPeriod    CompensationPeriod?
+  applicationDeadline   DateTime?            @db.Date
+  expectedStartDate     DateTime?            @db.Date
+  degreeType            GraduateDegreeType?
+  entryTerm             GraduateEntryTerm?
+  entryYear             Int?
+  outreachStage         GraduateOutreachStage?
   notes           String?            @db.Text
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt

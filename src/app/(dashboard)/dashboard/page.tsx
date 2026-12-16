@@ -131,6 +131,10 @@ function getOpportunityTypeBucket(value?: string | null) {
 }
 
 function getOpportunityTypeLabel(value?: string | null) {
+  if (value === 'PROFESSOR_OUTREACH') {
+    return 'Undergraduate Professor Outreach';
+  }
+
   switch (getOpportunityTypeBucket(value)) {
     case 'JOB':
       return 'Job';

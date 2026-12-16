@@ -109,6 +109,24 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const usedResumeId = data.usedResumeId;
   const appliedDateValue = data.appliedDate;
   const outcomeDateValue = data.outcomeDate;
+  const applicationDeadlineValue = data.applicationDeadline;
+  const expectedStartDateValue = data.expectedStartDate;
+  const compensationMin = data.compensationMin === undefined ? existingApplication.compensationMin : data.compensationMin;
+  const compensationMax = data.compensationMax === undefined ? existingApplication.compensationMax : data.compensationMax;
+  const opportunityType = data.opportunityType ?? existingApplication.opportunityType;
+  const outreachStage = data.outreachStage === undefined ? existingApplication.outreachStage : data.outreachStage;
+
+  if (outreachStage != null && opportunityType !== 'GRADUATE_PROFESSOR_OUTREACH') {
+    return jsonError('Outreach stage is only available for graduate professor outreach opportunities.', 400);
+  }
+
+  if (
+    compensationMin !== null &&
+    compensationMax !== null &&
+    Number(compensationMin) > Number(compensationMax)
+  ) {
+    return jsonError('Maximum compensation must be greater than or equal to minimum compensation.', 400);
+  }
 
   if (companyId) {
     const company = await prisma.company.findFirst({
@@ -163,6 +181,28 @@ export async function PATCH(request: Request, { params }: RouteContext) {
             : appliedDateValue instanceof Date || typeof appliedDateValue === 'string'
               ? parseDate(appliedDateValue)
               : undefined,
+      employmentArrangement: data.employmentArrangement,
+      compensationStatus: data.compensationStatus,
+      compensationMin: data.compensationMin,
+      compensationMax: data.compensationMax,
+      compensationCurrency: data.compensationCurrency,
+      compensationPeriod: data.compensationPeriod,
+      applicationDeadline:
+        applicationDeadlineValue === undefined
+          ? undefined
+          : applicationDeadlineValue === null
+            ? null
+            : parseDate(applicationDeadlineValue),
+      expectedStartDate:
+        expectedStartDateValue === undefined
+          ? undefined
+          : expectedStartDateValue === null
+            ? null
+            : parseDate(expectedStartDateValue),
+      degreeType: data.degreeType,
+      entryTerm: data.entryTerm,
+      entryYear: data.entryYear,
+      outreachStage: data.outreachStage,
       notes: data.notes === undefined ? undefined : data.notes ?? null,
     },
     include: {
