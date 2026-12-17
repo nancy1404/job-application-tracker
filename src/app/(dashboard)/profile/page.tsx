@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 import { PageHeader } from '@/components/layout/page-header';
 import { FeedbackMessage } from '@/components/ui/feedback-message';
 
@@ -27,6 +28,11 @@ export default function ProfilePage() {
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordChangeError, setPasswordChangeError] = useState('');
   const [name, setName] = useState('');
   const [preferredName, setPreferredName] = useState('');
   const [githubUrl, setGithubUrl] = useState('');
@@ -131,6 +137,43 @@ export default function ProfilePage() {
     }
   }
 
+  async function handlePasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordChangeError('');
+    setIsChangingPassword(true);
+
+    try {
+      const response = await fetch('/api/profile/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmNewPassword,
+        }),
+      });
+
+      if (response.status === 401) {
+        router.replace('/auth/signin');
+        return;
+      }
+
+      const responseData = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+
+      if (!response.ok) {
+        throw new Error(responseData?.error ?? 'Could not change password.');
+      }
+
+      await signOut({ callbackUrl: '/auth/signin?passwordChanged=1' });
+    } catch (error) {
+      setPasswordChangeError(error instanceof Error ? error.message : 'Could not change password.');
+    } finally {
+      setIsChangingPassword(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -139,7 +182,7 @@ export default function ProfilePage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-start-1 lg:row-start-1">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Personal details</h2>
@@ -283,7 +326,83 @@ export default function ProfilePage() {
           ) : null}
         </section>
 
-        <aside className="space-y-6">
+        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-start-1 lg:row-start-2">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Account Security</h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            Changing your password signs out all active sessions. Sign in again with your new password to continue.
+          </p>
+
+          {passwordChangeError ? (
+            <FeedbackMessage
+              variant="error"
+              title="Could not change password."
+              message={passwordChangeError}
+              onDismiss={() => setPasswordChangeError('')}
+              className="mt-4"
+            />
+          ) : null}
+
+          <form className="mt-5 grid gap-4 sm:max-w-xl" onSubmit={handlePasswordChange}>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" htmlFor="currentPassword">
+                Current password
+              </label>
+              <input
+                id="currentPassword"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-slate-500 dark:focus:ring-slate-700"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" htmlFor="newPassword">
+                New password
+              </label>
+              <input
+                id="newPassword"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                minLength={8}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-slate-500 dark:focus:ring-slate-700"
+              />
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Use at least 8 characters (maximum 1024 UTF-8 bytes).
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" htmlFor="confirmNewPassword">
+                Confirm new password
+              </label>
+              <input
+                id="confirmNewPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(event) => setConfirmNewPassword(event.target.value)}
+                minLength={8}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-slate-500 dark:focus:ring-slate-700"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isChangingPassword}
+              className="w-fit rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+            >
+              {isChangingPassword ? 'Changing password...' : 'Change password'}
+            </button>
+          </form>
+        </section>
+        <aside className="space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Profile links</h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Quick access to your saved professional links.</p>

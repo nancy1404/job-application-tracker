@@ -1,12 +1,17 @@
 import { NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getUserByEmail, prisma } from '@/lib/prisma';
+import { hashPassword, MAX_PASSWORD_BYTES } from '@/lib/password';
 
 const signupSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').optional(),
   email: z.string().trim().email('A valid email is required'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .refine((password) => Buffer.byteLength(password, 'utf8') <= MAX_PASSWORD_BYTES, {
+      message: `Password must be no more than ${MAX_PASSWORD_BYTES} UTF-8 bytes`,
+    }),
 });
 
 export async function POST(request: Request) {
@@ -28,7 +33,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'User already exists' }, { status: 409 });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await hashPassword(password);
     const user = await prisma.user.create({
       data: {
         name: name ?? null,

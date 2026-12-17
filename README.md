@@ -32,6 +32,8 @@ It is designed as a portfolio-ready capstone with strong fundamentals:
 - Weekly goals: set targets for adding opportunities, applying to opportunities, and completing follow-ups; progress is shown on the dashboard card
 - Reminder notification: dashboard alert with Dismiss and Hide for today behavior
 - Profile page: edit formal display name, preferred name, and personal profile links
+- Account security: change passwords from Profile → Account Security by providing the current password; successful changes revoke active sessions and require users to sign in again
+- Password hashing: new signup and changed passwords use scrypt; existing bcrypt hashes remain supported for backward compatibility
 - Dashboard greeting: uses preferred name first when available
 - Resume/CV library: manage resumes and optionally link one resume used per opportunity
 - Resume/CV file links: track external file links only; files are not uploaded to app storage
@@ -66,6 +68,10 @@ Relationship overview:
 - An application can link to one company and one used resume.
 - Reminders can be linked to an application.
 - Existing AI insight records remain stored per application + resume pair; the active application no longer generates or displays them.
+
+The User model also includes `sessionVersion` (default `0`) for JWT session revocation and nullable `passwordChangeNextAllowedAt` for password-change cooldown tracking.
+
+Legacy bcrypt hashes retain bcrypt's 72-byte password truncation behavior. For affected passwords longer than 72 UTF-8 bytes, the discarded suffix cannot be recovered from the hash; eliminating the resulting prefix-matching risk requires an independently verified password reset or change.
 
 ## Local Setup
 
@@ -121,6 +127,7 @@ Existing `AiInsight` database records are retained as legacy data. AI insight ge
   - `NEXTAUTH_URL`
   - `NEXTAUTH_SECRET`
 - Use Neon production connection string for `DATABASE_URL`
+- Apply Prisma migrations to the target database before deploying code that depends on new schema fields (use `npx prisma migrate deploy` for production)
 - Set `NEXTAUTH_URL` to the deployed Vercel URL
 
 ## Portfolio Summary

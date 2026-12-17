@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { PageHeader } from '@/components/layout/page-header';
 
-export default function SignInPage() {
+export default function SignInPage({ searchParams }: { searchParams?: { passwordChanged?: string } }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,6 +39,12 @@ export default function SignInPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <PageHeader title="Sign in" description="Use your credentials to continue." />
+
+        {searchParams?.passwordChanged === '1' ? (
+          <p role="status" className="mt-4 text-sm text-emerald-700 dark:text-emerald-300">
+            Password changed. Sign in again with your new password.
+          </p>
+        ) : null}
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
           <div>
