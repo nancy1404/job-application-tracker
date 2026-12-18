@@ -1,6 +1,6 @@
 # Application Tracker (Next.js Capstone)
 
-A full-stack Application Tracker for managing opportunities across jobs, internships, research/lab roles, and outreach.
+A full-stack Application Tracker for managing opportunities across jobs, internships, research/lab roles, graduate programs, and outreach.
 
 The app focuses on practical workflow tracking:
 - current stage tracking with status
@@ -20,15 +20,19 @@ It is designed as a portfolio-ready capstone with strong fundamentals:
 
 - Auth: credential signup/signin with NextAuth v4
 - Opportunities: create/update/delete opportunities in the Applications page
-- Opportunity tracking scope: jobs, internships, research/lab roles, and outreach
-- Opportunity types: Job, Internship, Research/Lab, Other Outreach (with compatibility mapping for legacy values)
+- Opportunity tracking scope: jobs, internships, research/lab roles, graduate programs, and outreach
+- Opportunity types: Job, Internship, Research / Lab, Undergraduate Professor Outreach, Graduate Professor Outreach, Graduate Program, and Other Outreach; Research and Lab remain distinct stored types but share one user-facing category
 - Status workflow (current stage): INTERESTED, SAVED, APPLIED, INTERVIEW, OFFER
 - Outcome workflow (final/archive): ACTIVE, ACCEPTED, REJECTED, NO_RESPONSE, WITHDRAWN, ARCHIVED
 - Active vs Final sections: split by outcome (not status)
-- Search + filters on opportunities: title/company/contact + type/status/outcome
-- Applications view toggle: card view and spreadsheet-style table view
+- Applications organization: search and validated URL filters for type/status/outcome, Group By status/type/company, and Sort By recently updated, newest, oldest, name A–Z/Z–A, or deadline
+- Applications view toggle: card view and spreadsheet-style table view; filters, grouping, and sorting work in both
 - Table view reminder visibility: Next reminder column for each opportunity
-- Dashboard summaries: status, outcomes, reminders, week/month progress metrics, and weekly goal progress
+- Calendar Overview: monthly calendar of deadlines, expected start dates, and pending reminders, with optional applied and outcome dates
+- Dashboard activity analytics: weekly, monthly, yearly, and all-time views, with calendar-period navigation for weeks, months, and years
+- Activity metrics: Opportunities Added uses `createdAt`; Applications Submitted uses `appliedDate` and includes archived opportunities. Historical interview and offer events are not tracked and are not reported as period analytics
+- Dashboard navigation: clickable active-status and opportunity-type summaries link to filtered Applications; KPI cards link to related pages
+- Dashboard summaries: retained status donut chart, outcomes, reminders, activity analytics, and weekly goal progress
 - Weekly goals: set targets for adding opportunities, applying to opportunities, and completing follow-ups; progress is shown on the dashboard card
 - Reminder notification: dashboard alert with Dismiss and Hide for today behavior
 - Profile page: edit formal display name, preferred name, and personal profile links
@@ -38,11 +42,13 @@ It is designed as a portfolio-ready capstone with strong fundamentals:
 - Resume/CV library: manage resumes and optionally link one resume used per opportunity
 - Resume/CV file links: track external file links only; files are not uploaded to app storage
 - Profile links: save GitHub, LinkedIn, and portfolio URLs
-- Reminders/follow-ups: due tracking with overdue/upcoming visibility
-- Dark mode support across core pages
+- Reminders/follow-ups: Pending counts all incomplete reminders; Overdue means the due time has passed; Upcoming means due now or later (including due today). Dashboard, Applications, and Reminders use consistent local-time classification
+- Responsive layout and dark mode support across core pages; existing system font and donut chart design are retained
 - Consistent feedback UX: shared success/error/empty-state message patterns across key dashboard pages
 - Dashboard shell footer: subtle copyright line
 - App metadata and favicon branding: Application Tracker
+
+Phase 5 adds dashboard analytics and organization features using existing application and reminder data. It does not change user records or the database schema, and requires no new database migration.
 
 ## Tech Stack
 

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FeedbackMessage } from '@/components/ui/feedback-message';
+import { getReminderTiming, type ReminderTiming } from '@/lib/reminder-timing';
 
 type Company = {
   id: string;
@@ -25,8 +26,6 @@ type Reminder = {
 };
 
 const statusOptions = ['PENDING', 'COMPLETED'];
-
-type ReminderTiming = 'OVERDUE' | 'DUE_TODAY' | 'UPCOMING' | 'COMPLETED';
 
 function formatDateTimeForInput(value?: string | null) {
   if (!value) {
@@ -63,32 +62,6 @@ function formatReminderDateTime(value?: string | null) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
-}
-
-function getReminderTiming(reminder: Reminder, now: Date) {
-  if (reminder.status === 'COMPLETED') {
-    return 'COMPLETED' as const;
-  }
-
-  const due = new Date(reminder.dueDate);
-  if (Number.isNaN(due.getTime())) {
-    return 'UPCOMING' as const;
-  }
-
-  if (due < now) {
-    return 'OVERDUE' as const;
-  }
-
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
-
-  if (due >= startOfToday && due <= endOfToday) {
-    return 'DUE_TODAY' as const;
-  }
-
-  return 'UPCOMING' as const;
 }
 
 function getTimingBadgeClasses(timing: ReminderTiming) {
@@ -276,7 +249,7 @@ export default function RemindersPage() {
   const now = new Date();
   const remindersByTiming = reminders.reduce<Record<ReminderTiming, Reminder[]>>(
     (accumulator, reminder) => {
-      const timing = getReminderTiming(reminder, now);
+      const timing = getReminderTiming(reminder.status, reminder.dueDate, now);
       accumulator[timing].push(reminder);
       return accumulator;
     },
@@ -293,7 +266,7 @@ export default function RemindersPage() {
   }
 
   function renderReminderCard(reminder: Reminder) {
-    const timing = getReminderTiming(reminder, now);
+    const timing = getReminderTiming(reminder.status, reminder.dueDate, now);
 
     return (
       <article key={reminder.id} className="rounded-lg border border-slate-200 p-4 dark:border-slate-700 dark:bg-slate-900/40">
@@ -500,6 +473,7 @@ export default function RemindersPage() {
             <div className="mt-4 space-y-6">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Overdue</h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Due times that have passed, including earlier today.</p>
                 {remindersByTiming.OVERDUE.length === 0 ? (
                   <EmptyState
                     title="No overdue reminders"
@@ -513,6 +487,7 @@ export default function RemindersPage() {
 
               <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Due today</h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Only reminders whose due time has not passed yet.</p>
                 {remindersByTiming.DUE_TODAY.length === 0 ? (
                   <EmptyState
                     title="No reminders due today"
@@ -525,7 +500,7 @@ export default function RemindersPage() {
               </div>
 
               <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Upcoming</h3>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Upcoming after today</h3>
                 {remindersByTiming.UPCOMING.length === 0 ? (
                   <EmptyState
                     title="No upcoming reminders"

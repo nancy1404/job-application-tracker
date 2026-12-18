@@ -8,6 +8,7 @@ import {
   formatCalendarEventDate,
   isCalendarEventUpcoming,
 } from '@/lib/calendar-events';
+import { getReminderTiming } from '@/lib/reminder-timing';
 
 type Company = {
   id: string;
@@ -60,6 +61,15 @@ type WeeklyGoal = {
 };
 
 type WeeklyGoalDrafts = Record<WeeklyGoalTypeValue, string>;
+type ActivityPeriod = 'WEEK' | 'MONTH' | 'YEAR' | 'ALL_TIME';
+type ActivityPeriodRange = {
+  start: Date | null;
+  end: Date;
+  endInclusive: boolean;
+  startDateKey: string | null;
+  endDateKey: string;
+  label: string;
+};
 
 const weeklyGoalConfigs = [
   {
@@ -113,47 +123,43 @@ const statusOptions = [
 const statusColors = ['#0f766e', '#2563eb', '#0ea5e9', '#8b5cf6', '#f59e0b'];
 
 const opportunityTypeBuckets = [
-  { key: 'JOB', label: 'Jobs' },
-  { key: 'INTERNSHIP', label: 'Internships' },
-  { key: 'RESEARCH', label: 'Research / Lab' },
-  { key: 'OTHER_OUTREACH', label: 'Other Outreach' },
+  { key: 'JOB', types: ['JOB'], label: 'Jobs' },
+  { key: 'INTERNSHIP', types: ['INTERNSHIP'], label: 'Internships' },
+  { key: 'RESEARCH_LAB', types: ['RESEARCH', 'LAB'], label: 'Research / Lab' },
+  { key: 'PROFESSOR_OUTREACH', types: ['PROFESSOR_OUTREACH'], label: 'Undergraduate Professor Outreach' },
+  { key: 'GRADUATE_PROFESSOR_OUTREACH', types: ['GRADUATE_PROFESSOR_OUTREACH'], label: 'Graduate Professor Outreach' },
+  { key: 'GRADUATE_PROGRAM', types: ['GRADUATE_PROGRAM'], label: 'Graduate Programs' },
+  { key: 'OTHER_OUTREACH', types: ['OTHER_OUTREACH'], label: 'Other Outreach' },
 ];
 
 const outcomeOptions = ['ACTIVE', 'ACCEPTED', 'REJECTED', 'NO_RESPONSE', 'WITHDRAWN', 'ARCHIVED'];
-
-function getOpportunityTypeBucket(value?: string | null) {
-  switch (value) {
-    case 'JOB':
-      return 'JOB';
-    case 'INTERNSHIP':
-      return 'INTERNSHIP';
-    case 'RESEARCH':
-    case 'LAB':
-      return 'RESEARCH';
-    case 'PROFESSOR_OUTREACH':
-    case 'OTHER_OUTREACH':
-      return 'OTHER_OUTREACH';
-    default:
-      return 'JOB';
-  }
-}
+const activityPeriodOptions: { value: ActivityPeriod; label: string }[] = [
+  { value: 'WEEK', label: 'This Week' },
+  { value: 'MONTH', label: 'This Month' },
+  { value: 'YEAR', label: 'This Year' },
+  { value: 'ALL_TIME', label: 'All Time' },
+];
 
 function getOpportunityTypeLabel(value?: string | null) {
-  if (value === 'PROFESSOR_OUTREACH') {
-    return 'Undergraduate Professor Outreach';
-  }
-
-  switch (getOpportunityTypeBucket(value)) {
+  switch (value) {
     case 'JOB':
       return 'Job';
     case 'INTERNSHIP':
       return 'Internship';
     case 'RESEARCH':
-      return 'Research / Lab';
+      return 'Research';
+    case 'LAB':
+      return 'Lab';
+    case 'PROFESSOR_OUTREACH':
+      return 'Undergraduate Professor Outreach';
+    case 'GRADUATE_PROFESSOR_OUTREACH':
+      return 'Graduate Professor Outreach';
+    case 'GRADUATE_PROGRAM':
+      return 'Graduate Program';
     case 'OTHER_OUTREACH':
       return 'Other Outreach';
     default:
-      return 'Job';
+      return value ?? 'Unknown';
   }
 }
 
@@ -263,6 +269,96 @@ function getLocalDateKey(value: Date) {
   return `${year}-${month}-${day}`;
 }
 
+function formatActivityDate(value: Date) {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(value);
+}
+
+function getDateOnlyKey(value?: string | null) {
+  const dateKey = value?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1];
+
+  if (!dateKey) {
+    return null;
+  }
+
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return dateKey;
+}
+
+function isDateOnlyInRange(value: string | null | undefined, startDateKey: string | null, endDateKey: string) {
+  const dateKey = getDateOnlyKey(value);
+  return Boolean(dateKey && (!startDateKey || dateKey >= startDateKey) && dateKey <= endDateKey);
+}
+
+function isTimestampInPeriod(value: Date | null, range: ActivityPeriodRange) {
+  if (!value || (range.start && value < range.start)) {
+    return false;
+  }
+
+  return range.endInclusive ? value <= range.end : value < range.end;
+}
+
+function getActivityPeriodRange(period: ActivityPeriod, offset: number, now: Date): ActivityPeriodRange {
+  if (period === 'ALL_TIME') {
+    const today = getStartOfDay(now);
+    return {
+      start: null,
+      end: now,
+      endInclusive: true,
+      startDateKey: null,
+      endDateKey: getLocalDateKey(today),
+      label: `All recorded time through ${formatActivityDate(today)}`,
+    };
+  }
+
+  let start: Date;
+  let nextStart: Date;
+
+  if (period === 'WEEK') {
+    start = getStartOfWeek(now);
+    start.setDate(start.getDate() + offset * 7);
+    nextStart = new Date(start);
+    nextStart.setDate(nextStart.getDate() + 7);
+  } else if (period === 'MONTH') {
+    start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    nextStart = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+  } else {
+    start = new Date(now.getFullYear() + offset, 0, 1);
+    nextStart = new Date(start.getFullYear() + 1, 0, 1);
+  }
+
+  const isCurrentPeriod = offset === 0;
+  const endDate = isCurrentPeriod ? getStartOfDay(now) : new Date(nextStart);
+
+  if (!isCurrentPeriod) {
+    endDate.setDate(endDate.getDate() - 1);
+  }
+
+  return {
+    start,
+    end: isCurrentPeriod ? now : nextStart,
+    endInclusive: isCurrentPeriod,
+    startDateKey: getLocalDateKey(start),
+    endDateKey: getLocalDateKey(endDate),
+    label: `${formatActivityDate(start)} – ${formatActivityDate(endDate)}${
+      isCurrentPeriod ? ` (${period.toLowerCase()} to date)` : ''
+    }`,
+  };
+}
+
 function getWeeklyGoalDrafts(goals: WeeklyGoal[]) {
   return goals.reduce<WeeklyGoalDrafts>((drafts, goal) => {
     drafts[goal.goalType] = String(goal.targetCount);
@@ -285,7 +381,9 @@ function getWeeklyGoalProgressCount(
     case 'ADD_OPPORTUNITIES':
       return applications.filter((application) => isWithinRange(toValidDate(application.createdAt), weekStart, now)).length;
     case 'APPLY_TO_OPPORTUNITIES':
-      return applications.filter((application) => isWithinRange(toValidDate(application.appliedDate ?? undefined), weekStart, now)).length;
+      return applications.filter((application) =>
+        isDateOnlyInRange(application.appliedDate, getLocalDateKey(weekStart), getLocalDateKey(now))
+      ).length;
     case 'COMPLETE_FOLLOW_UPS':
       return reminders.filter((reminder) => isWithinRange(toValidDate(reminder.completedAt ?? undefined), weekStart, now)).length;
     default:
@@ -312,6 +410,8 @@ export default function DashboardPage() {
   const [authStatus, setAuthStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading');
   const [isReminderNotificationDismissed, setIsReminderNotificationDismissed] = useState(false);
   const [hideReminderForToday, setHideReminderForToday] = useState(false);
+  const [activityPeriod, setActivityPeriod] = useState<ActivityPeriod>('WEEK');
+  const [activityPeriodOffset, setActivityPeriodOffset] = useState(0);
 
   async function loadWeeklyGoalsForWeek(weekStartDate: Date) {
     setWeeklyGoalsLoading(true);
@@ -415,7 +515,10 @@ export default function DashboardPage() {
   const donutBackground = buildStatusDonutGradient(statusBreakdown.map((item) => item.count));
 
   const opportunityTypeCounts = opportunityTypeBuckets.reduce<Record<string, number>>((counts, bucket) => {
-    counts[bucket.key] = applications.filter((application) => getOpportunityTypeBucket(application.opportunityType) === bucket.key).length;
+    counts[bucket.key] = applications.filter(
+      (application) =>
+        isActiveOutcome(application.outcome) && bucket.types.includes(application.opportunityType ?? '')
+    ).length;
     return counts;
   }, {});
 
@@ -427,110 +530,56 @@ export default function DashboardPage() {
   const defaultResume = resumes.find((resume) => resume.isDefault);
   const pendingReminders = reminders.filter((reminder) => reminder.status === 'PENDING');
   const now = new Date();
-  const startOfToday = getStartOfDay(now);
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+  const reminderTimingById = reminders.reduce(
+    (timings, reminder) => {
+      timings.set(reminder.id, getReminderTiming(reminder.status, reminder.dueDate, now));
+      return timings;
+    },
+    new Map<string, ReturnType<typeof getReminderTiming>>()
+  );
 
   const overdueAlertReminders = reminders.filter(
-    (reminder) => reminder.status === 'PENDING' && new Date(reminder.dueDate) < startOfToday
+    (reminder) => reminder.status === 'PENDING' && reminderTimingById.get(reminder.id) === 'OVERDUE'
   );
-  const dueTodayAlertReminders = reminders.filter((reminder) => {
-    if (reminder.status !== 'PENDING') {
-      return false;
-    }
-
-    const dueDate = new Date(reminder.dueDate);
-    return dueDate >= startOfToday && dueDate < startOfTomorrow;
-  });
+  const dueTodayAlertReminders = reminders.filter(
+    (reminder) => reminder.status === 'PENDING' && reminderTimingById.get(reminder.id) === 'DUE_TODAY'
+  );
 
   const hasReminderAlert = overdueAlertReminders.length > 0 || dueTodayAlertReminders.length > 0;
   const reminderNotificationStorageKey = `dashboard-reminder-notification-dismissed-${getLocalDateKey(now)}`;
   const showReminderNotification = hasReminderAlert && !isReminderNotificationDismissed;
   const weekStart = getStartOfWeek(now);
-
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  function getProgressMetrics(periodStart: Date) {
-    const opportunitiesAdded = applications.filter((application) =>
-      isWithinRange(toValidDate(application.createdAt), periodStart, now)
-    );
-
-    const applicationsSubmitted = applications.filter((application) =>
-      isWithinRange(toValidDate(application.appliedDate ?? undefined), periodStart, now)
-    );
-
-    const interviewsInRange = opportunitiesAdded.filter((application) => application.status === 'INTERVIEW').length;
-    const offersInRange = opportunitiesAdded.filter((application) => application.status === 'OFFER').length;
-
-    const followUpsDue = reminders.filter(
+  const activityRange = getActivityPeriodRange(activityPeriod, activityPeriodOffset, now);
+  const activityMetrics = {
+    opportunitiesAdded: applications.filter((application) =>
+      isTimestampInPeriod(toValidDate(application.createdAt), activityRange)
+    ).length,
+    applicationsSubmitted: applications.filter((application) =>
+      isDateOnlyInRange(application.appliedDate, activityRange.startDateKey, activityRange.endDateKey)
+    ).length,
+    followUpsDue: reminders.filter(
       (reminder) =>
-        reminder.status === 'PENDING' && isWithinRange(toValidDate(reminder.dueDate), periodStart, now)
-    ).length;
-
-    const followUpsCompleted = reminders.filter(
+        reminder.status === 'PENDING' && isTimestampInPeriod(toValidDate(reminder.dueDate), activityRange)
+    ).length,
+    followUpsCompleted: reminders.filter(
       (reminder) =>
-        reminder.status === 'COMPLETED' && isWithinRange(toValidDate(reminder.dueDate), periodStart, now)
-    ).length;
-
-    const submissionPercent = opportunitiesAdded.length
-      ? Math.min(100, Math.round((applicationsSubmitted.length / opportunitiesAdded.length) * 100))
-      : 0;
-
-    const followUpTotal = followUpsDue + followUpsCompleted;
-    const followUpCompletionPercent = followUpTotal
-      ? Math.min(100, Math.round((followUpsCompleted / followUpTotal) * 100))
-      : 0;
-
-    return {
-      opportunitiesAdded: opportunitiesAdded.length,
-      applicationsSubmitted: applicationsSubmitted.length,
-      interviewsInRange,
-      offersInRange,
-      followUpsDue,
-      followUpsCompleted,
-      submissionPercent,
-      followUpCompletionPercent,
-    };
-  }
-
-  const weeklyProgress = getProgressMetrics(weekStart);
-  const monthlyProgress = getProgressMetrics(monthStart);
-  const weeklyScaleMax = Math.max(
-    1,
-    weeklyProgress.opportunitiesAdded,
-    weeklyProgress.applicationsSubmitted,
-    weeklyProgress.interviewsInRange,
-    weeklyProgress.offersInRange,
-    weeklyProgress.followUpsDue,
-    weeklyProgress.followUpsCompleted
-  );
-  const monthlyScaleMax = Math.max(
-    1,
-    monthlyProgress.opportunitiesAdded,
-    monthlyProgress.applicationsSubmitted,
-    monthlyProgress.interviewsInRange,
-    monthlyProgress.offersInRange,
-    monthlyProgress.followUpsDue,
-    monthlyProgress.followUpsCompleted
-  );
-  const hasProgressData =
-    weeklyProgress.opportunitiesAdded +
-      weeklyProgress.applicationsSubmitted +
-      weeklyProgress.followUpsDue +
-      weeklyProgress.followUpsCompleted +
-      monthlyProgress.opportunitiesAdded +
-      monthlyProgress.applicationsSubmitted +
-      monthlyProgress.followUpsDue +
-      monthlyProgress.followUpsCompleted >
-    0;
+        reminder.status === 'COMPLETED' && isTimestampInPeriod(toValidDate(reminder.dueDate), activityRange)
+    ).length,
+  };
+  const followUpTotal = activityMetrics.followUpsDue + activityMetrics.followUpsCompleted;
+  const followUpCompletionPercent = getPercent(activityMetrics.followUpsCompleted, followUpTotal);
 
   const overdueReminders = reminders
-    .filter((reminder) => reminder.status === 'PENDING' && new Date(reminder.dueDate) < now)
+    .filter((reminder) => reminder.status === 'PENDING' && reminderTimingById.get(reminder.id) === 'OVERDUE')
     .sort((left, right) => new Date(left.dueDate).getTime() - new Date(right.dueDate).getTime());
   const upcomingReminders = reminders
-    .filter((reminder) => reminder.status === 'PENDING' && new Date(reminder.dueDate) >= now)
-    .sort((left, right) => new Date(left.dueDate).getTime() - new Date(right.dueDate).getTime())
-    .slice(0, 3);
+    .filter(
+      (reminder) =>
+        reminder.status === 'PENDING' &&
+        (reminderTimingById.get(reminder.id) === 'DUE_TODAY' || reminderTimingById.get(reminder.id) === 'UPCOMING')
+    )
+    .sort((left, right) => new Date(left.dueDate).getTime() - new Date(right.dueDate).getTime());
+  const upcomingReminderCount = upcomingReminders.length;
   const upcomingCalendarEvents = buildCalendarEvents(applications, reminders)
     .filter((event) => event.kind === 'DEADLINE' || event.kind === 'REMINDER')
     .filter((event) => isCalendarEventUpcoming(event, now))
@@ -760,10 +809,14 @@ export default function DashboardPage() {
         {!isLoading && !loadError ? (
           <>
             <div className="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <Link
+                href="/applications"
+                aria-label="View all opportunities"
+                className="block rounded-xl border border-slate-200 bg-white p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:focus-visible:ring-offset-slate-950"
+              >
                 <p className="text-sm text-slate-500 dark:text-slate-400">Total opportunities</p>
                 <p className="mt-2 text-3xl font-semibold text-slate-900 dark:text-slate-100">{applications.length}</p>
-              </div>
+              </Link>
 
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <p className="text-sm text-slate-500 dark:text-slate-400">Status summary (current stage)</p>
@@ -782,13 +835,18 @@ export default function DashboardPage() {
 
                     <div className="w-full space-y-1.5 text-sm">
                       {statusBreakdown.map((item) => (
-                        <div key={item.value} className="flex items-center justify-between gap-3 text-slate-700 dark:text-slate-200">
+                        <Link
+                          key={item.value}
+                          href={`/applications?status=${item.value}&outcome=ACTIVE`}
+                          aria-label={`View active ${item.label.toLowerCase()} opportunities (${item.count})`}
+                          className="flex items-center justify-between gap-3 text-slate-700 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-200"
+                        >
                           <div className="flex items-center gap-2">
                             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
                             <span>{item.label}</span>
                           </div>
                           <span>{item.count}</span>
-                        </div>
+                        </Link>
                       ))}
                       <p className="pt-1 text-xs text-slate-500 dark:text-slate-400">
                         Workflow statuses shown: {totalWorkflowStatusCount} opportunities.
@@ -798,28 +856,51 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <Link
+                href="/resumes"
+                aria-label="View resumes"
+                className="block rounded-xl border border-slate-200 bg-white p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:focus-visible:ring-offset-slate-950"
+              >
                 <p className="text-sm text-slate-500 dark:text-slate-400">Total resumes</p>
                 <p className="mt-2 text-3xl font-semibold text-slate-900 dark:text-slate-100">{resumes.length}</p>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                   Default resume: {defaultResume ? defaultResume.title : 'None'}
                 </p>
-              </div>
+              </Link>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <Link
+                href="/reminders"
+                aria-label="View all pending reminders"
+                className="block rounded-xl border border-slate-200 bg-white p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:focus-visible:ring-offset-slate-950"
+              >
                 <p className="text-sm text-slate-500 dark:text-slate-400">Pending reminders</p>
                 <p className="mt-2 text-3xl font-semibold text-slate-900 dark:text-slate-100">{pendingReminders.length}</p>
-              </div>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  All incomplete reminders, including overdue and upcoming.
+                </p>
+              </Link>
 
-              <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 shadow-sm dark:border-rose-900/60 dark:bg-rose-950/40">
+              <Link
+                href="/reminders"
+                aria-label="View overdue reminders"
+                className="block rounded-xl border border-rose-200 bg-rose-50 p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:border-rose-900/60 dark:bg-rose-950/40 dark:focus-visible:ring-offset-slate-950"
+              >
                 <p className="text-sm text-rose-700 dark:text-rose-300">Overdue reminders</p>
                 <p className="mt-2 text-3xl font-semibold text-rose-800 dark:text-rose-200">{overdueReminders.length}</p>
-              </div>
+                <p className="mt-1 text-xs text-rose-700/80 dark:text-rose-300/80">Incomplete reminders past their due time.</p>
+              </Link>
 
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-5 shadow-sm dark:border-sky-900/60 dark:bg-sky-950/40">
+              <Link
+                href="/reminders"
+                aria-label="View upcoming reminders"
+                className="block rounded-xl border border-sky-200 bg-sky-50 p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 dark:border-sky-900/60 dark:bg-sky-950/40 dark:focus-visible:ring-offset-slate-950"
+              >
                 <p className="text-sm text-slate-500 dark:text-slate-400">Upcoming reminders</p>
-                <p className="mt-2 text-3xl font-semibold text-sky-800 dark:text-sky-200">{upcomingReminders.length}</p>
-              </div>
+                <p className="mt-2 text-3xl font-semibold text-sky-800 dark:text-sky-200">{upcomingReminderCount}</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Total due now or later, including today.
+                </p>
+              </Link>
             </div>
 
             <section className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -944,161 +1025,127 @@ export default function DashboardPage() {
             </section>
 
             <section className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between gap-4">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Progress</h2>
-                <span className="text-sm text-slate-500 dark:text-slate-400">This week and this month</span>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Activity</h2>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                    Selected-period activity; total opportunities and current active statuses are shown above.
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-200" aria-live="polite">
+                    {activityRange.label}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300" htmlFor="activity-period">
+                      Period
+                    </label>
+                    <select
+                      id="activity-period"
+                      value={activityPeriod}
+                      onChange={(event) => {
+                        setActivityPeriod(event.target.value as ActivityPeriod);
+                        setActivityPeriodOffset(0);
+                      }}
+                      className="min-w-36 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-slate-500 dark:focus:ring-slate-700"
+                    >
+                      {activityPeriodOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {activityPeriod !== 'ALL_TIME' ? (
+                    <nav className="flex items-center gap-2" aria-label="Activity period navigation">
+                      <button
+                        type="button"
+                        onClick={() => setActivityPeriodOffset((offset) => offset - 1)}
+                        aria-label={`Previous ${activityPeriod.toLowerCase()}`}
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <span aria-hidden="true">←</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActivityPeriodOffset((offset) => Math.min(0, offset + 1))}
+                        disabled={activityPeriodOffset === 0}
+                        aria-label={`Next ${activityPeriod.toLowerCase()}`}
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <span aria-hidden="true">→</span>
+                      </button>
+                    </nav>
+                  ) : null}
+                </div>
               </div>
 
-              {!hasProgressData ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Opportunities added</p>
+                  <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {activityMetrics.opportunitiesAdded}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Created during this period</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Applications submitted</p>
+                  <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {activityMetrics.applicationsSubmitted}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Applied date in this period, including archived opportunities</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Pending follow-ups due</p>
+                  <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {activityMetrics.followUpsDue}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Current pending status, filtered by due date</p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Completed follow-ups due</p>
+                  <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {activityMetrics.followUpsCompleted}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Current completed status, filtered by due date</p>
+                </div>
+              </div>
+
+              {activityMetrics.opportunitiesAdded === 0 && activityMetrics.applicationsSubmitted === 0 ? (
                 <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-                  Start adding opportunities to see your progress here.
+                  No opportunity activity was recorded during this date range.
                 </p>
-              ) : (
-                <>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Opportunities added</p>
-                      <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                        {weeklyProgress.opportunitiesAdded}
-                        <span className="ml-2 text-xs font-medium text-slate-500 dark:text-slate-400">week</span>
-                      </p>
-                      <p className="text-sm text-slate-600 dark:text-slate-300">{monthlyProgress.opportunitiesAdded} this month</p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Applications submitted</p>
-                      <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                        {weeklyProgress.applicationsSubmitted}
-                        <span className="ml-2 text-xs font-medium text-slate-500 dark:text-slate-400">week</span>
-                      </p>
-                      <p className="text-sm text-slate-600 dark:text-slate-300">{monthlyProgress.applicationsSubmitted} this month</p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Follow-ups due</p>
-                      <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                        {weeklyProgress.followUpsDue}
-                        <span className="ml-2 text-xs font-medium text-slate-500 dark:text-slate-400">week</span>
-                      </p>
-                      <p className="text-sm text-slate-600 dark:text-slate-300">{monthlyProgress.followUpsDue} this month</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">This week</h3>
-                      <div className="mt-3 space-y-3">
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Opportunities added</span>
-                            <span>{weeklyProgress.opportunitiesAdded}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-slate-900 dark:bg-slate-300" style={{ width: `${getPercent(weeklyProgress.opportunitiesAdded, weeklyScaleMax)}%` }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Applications submitted</span>
-                            <span>{weeklyProgress.applicationsSubmitted}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-sky-500 dark:bg-sky-400" style={{ width: `${getPercent(weeklyProgress.applicationsSubmitted, weeklyScaleMax)}%` }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Follow-ups due</span>
-                            <span>{weeklyProgress.followUpsDue}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-amber-500 dark:bg-amber-400" style={{ width: `${getPercent(weeklyProgress.followUpsDue, weeklyScaleMax)}%` }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Follow-ups completed</span>
-                            <span>{weeklyProgress.followUpsCompleted}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" style={{ width: `${getPercent(weeklyProgress.followUpsCompleted, weeklyScaleMax)}%` }} />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                        Submission momentum: {weeklyProgress.submissionPercent}% of this week&apos;s added opportunities were submitted.
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">This month</h3>
-                      <div className="mt-3 space-y-3">
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Opportunities added</span>
-                            <span>{monthlyProgress.opportunitiesAdded}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-slate-900 dark:bg-slate-300" style={{ width: `${getPercent(monthlyProgress.opportunitiesAdded, monthlyScaleMax)}%` }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Applications submitted</span>
-                            <span>{monthlyProgress.applicationsSubmitted}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-sky-500 dark:bg-sky-400" style={{ width: `${getPercent(monthlyProgress.applicationsSubmitted, monthlyScaleMax)}%` }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Interviews (added this month)</span>
-                            <span>{monthlyProgress.interviewsInRange}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-violet-500 dark:bg-violet-400" style={{ width: `${getPercent(monthlyProgress.interviewsInRange, monthlyScaleMax)}%` }} />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                            <span>Offers (added this month)</span>
-                            <span>{monthlyProgress.offersInRange}</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700">
-                            <div className="h-2 rounded-full bg-fuchsia-500 dark:bg-fuchsia-400" style={{ width: `${getPercent(monthlyProgress.offersInRange, monthlyScaleMax)}%` }} />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                        Follow-up completion: {monthlyProgress.followUpCompletionPercent}% of due follow-ups this month are completed.
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
+              ) : null}
+              {followUpTotal > 0 ? (
+                <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                  {followUpCompletionPercent}% of follow-ups due in this period are currently marked complete.
+                </p>
+              ) : null}
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                Interview and offer status changes are not date-stamped, so they are not counted as period activity.
+                Follow-up completion reflects current status for reminders due in this period.
+              </p>
             </section>
 
             <section className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Opportunity breakdown</h2>
-                <span className="text-sm text-slate-500 dark:text-slate-400">Simplified view</span>
+                <span className="text-sm text-slate-500 dark:text-slate-400">Active opportunities only</span>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {opportunityTypeBuckets.map((bucket) => (
-                  <div key={bucket.key} className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
+                  <Link
+                    key={bucket.key}
+                    href={`/applications?type=${bucket.key}&outcome=ACTIVE`}
+                    aria-label={`View active ${bucket.label.toLowerCase()} opportunities (${opportunityTypeCounts[bucket.key] ?? 0})`}
+                    className="block rounded-lg border border-slate-200 bg-slate-50 p-4 transition hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-slate-600 dark:hover:bg-slate-700"
+                  >
                     <p className="text-sm text-slate-500 dark:text-slate-300">{bucket.label}</p>
                     <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">{opportunityTypeCounts[bucket.key] ?? 0}</p>
-                  </div>
+                  </Link>
                 ))}
               </div>
             </section>

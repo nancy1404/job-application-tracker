@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FeedbackMessage } from '@/components/ui/feedback-message';
+import { getReminderTiming } from '@/lib/reminder-timing';
 
 type Company = {
   id: string;
@@ -39,6 +41,8 @@ type Application = {
   description?: string | null;
   status: string;
   appliedDate?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   notes?: string | null;
   company?: Company | null;
 };
@@ -58,18 +62,54 @@ type Reminder = {
 };
 
 type FollowUpTimingOption = 'THREE_DAYS' | 'ONE_WEEK' | 'TWO_WEEKS' | 'CUSTOM';
+type GroupBy = 'NONE' | 'STATUS' | 'OPPORTUNITY_TYPE' | 'COMPANY';
+type SortBy = 'RECENTLY_UPDATED' | 'NEWEST' | 'OLDEST' | 'NAME_ASC' | 'NAME_DESC' | 'DEADLINE';
+type ApplicationGroup = {
+  key: string;
+  label: string;
+  applications: Application[];
+};
 
 const statusOptions = ['INTERESTED', 'SAVED', 'APPLIED', 'INTERVIEW', 'OFFER'];
 const legacyStatusOptions = ['REJECTED', 'ARCHIVED'];
+const groupByOptions: { value: GroupBy; label: string }[] = [
+  { value: 'NONE', label: 'None' },
+  { value: 'STATUS', label: 'Status' },
+  { value: 'OPPORTUNITY_TYPE', label: 'Opportunity type' },
+  { value: 'COMPANY', label: 'Company' },
+];
+const sortByOptions: { value: SortBy; label: string }[] = [
+  { value: 'RECENTLY_UPDATED', label: 'Recently updated' },
+  { value: 'NEWEST', label: 'Newest' },
+  { value: 'OLDEST', label: 'Oldest' },
+  { value: 'NAME_ASC', label: 'Name A–Z' },
+  { value: 'NAME_DESC', label: 'Name Z–A' },
+  { value: 'DEADLINE', label: 'Deadline' },
+];
 const opportunityTypeOptions = [
   { value: 'JOB', label: 'Job' },
   { value: 'INTERNSHIP', label: 'Internship' },
-  { value: 'RESEARCH', label: 'Research / Lab' },
+  { value: 'RESEARCH', label: 'Research' },
+  { value: 'LAB', label: 'Lab' },
   { value: 'PROFESSOR_OUTREACH', label: 'Undergraduate Professor Outreach' },
   { value: 'GRADUATE_PROFESSOR_OUTREACH', label: 'Graduate Professor Outreach' },
   { value: 'GRADUATE_PROGRAM', label: 'Graduate Program' },
   { value: 'OTHER_OUTREACH', label: 'Other Outreach' },
 ];
+const opportunityTypeFilterOptions = [
+  { value: 'JOB', label: 'Job' },
+  { value: 'INTERNSHIP', label: 'Internship' },
+  { value: 'RESEARCH_LAB', label: 'Research / Lab' },
+  { value: 'PROFESSOR_OUTREACH', label: 'Undergraduate Professor Outreach' },
+  { value: 'GRADUATE_PROFESSOR_OUTREACH', label: 'Graduate Professor Outreach' },
+  { value: 'GRADUATE_PROGRAM', label: 'Graduate Program' },
+  { value: 'OTHER_OUTREACH', label: 'Other Outreach' },
+];
+const validOpportunityTypeFilterValues = new Set([
+  ...opportunityTypeFilterOptions.map((option) => option.value),
+  'RESEARCH',
+  'LAB',
+]);
 const employmentArrangementOptions = [
   { value: 'FULL_TIME', label: 'Full-time' },
   { value: 'PART_TIME', label: 'Part-time' },
@@ -103,8 +143,9 @@ function getOpportunityTypeLabel(value?: string) {
     case 'INTERNSHIP':
       return 'Internship';
     case 'RESEARCH':
+      return 'Research';
     case 'LAB':
-      return 'Research / Lab';
+      return 'Lab';
     case 'PROFESSOR_OUTREACH':
       return 'Undergraduate Professor Outreach';
     case 'GRADUATE_PROFESSOR_OUTREACH':
@@ -123,11 +164,11 @@ function normalizeOpportunityTypeForForm(value?: string) {
     case 'INTERNSHIP':
       return 'INTERNSHIP';
     case 'RESEARCH':
-    case 'LAB':
       return 'RESEARCH';
+    case 'LAB':
+      return 'LAB';
     case 'PROFESSOR_OUTREACH':
     case 'OTHER_OUTREACH':
-    case 'PROFESSOR_OUTREACH':
     case 'GRADUATE_PROFESSOR_OUTREACH':
     case 'GRADUATE_PROGRAM':
       return value;
@@ -261,7 +302,132 @@ function isLegacyStatus(value: string) {
   return legacyStatusOptions.includes(value);
 }
 
-export default function ApplicationsPage() {
+function getTimestamp(value?: string | null) {
+  if (!value) {
+    return null;
+  }
+
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function compareDates(left: string | null | undefined, right: string | null | undefined, direction: 1 | -1) {
+  const leftTimestamp = getTimestamp(left);
+  const rightTimestamp = getTimestamp(right);
+
+  if (leftTimestamp === null) {
+    return rightTimestamp === null ? 0 : 1;
+  }
+
+  if (rightTimestamp === null) {
+    return -1;
+  }
+
+  return (leftTimestamp - rightTimestamp) * direction;
+}
+
+function compareNames(left: string, right: string) {
+  return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function compareApplications(left: Application, right: Application, sortBy: SortBy) {
+  let comparison = 0;
+
+  switch (sortBy) {
+    case 'RECENTLY_UPDATED':
+      comparison = compareDates(left.updatedAt, right.updatedAt, -1);
+      if (comparison === 0) {
+        comparison = compareDates(left.createdAt, right.createdAt, -1);
+      }
+      break;
+    case 'NEWEST':
+      comparison = compareDates(left.createdAt, right.createdAt, -1);
+      break;
+    case 'OLDEST':
+      comparison = compareDates(left.createdAt, right.createdAt, 1);
+      break;
+    case 'NAME_ASC':
+      comparison = compareNames(left.title, right.title);
+      break;
+    case 'NAME_DESC':
+      comparison = compareNames(right.title, left.title);
+      break;
+    case 'DEADLINE':
+      comparison = compareDates(left.applicationDeadline, right.applicationDeadline, 1);
+      break;
+  }
+
+  if (comparison !== 0) {
+    return comparison;
+  }
+
+  return (
+    compareNames(left.title, right.title) ||
+    compareDates(left.createdAt, right.createdAt, -1) ||
+    left.id.localeCompare(right.id)
+  );
+}
+
+function groupApplications(applications: Application[], groupBy: GroupBy): ApplicationGroup[] {
+  if (groupBy === 'NONE') {
+    return [{ key: 'all', label: '', applications }];
+  }
+
+  const groups = new Map<string, ApplicationGroup>();
+
+  for (const application of applications) {
+    let key: string;
+    let label: string;
+
+    switch (groupBy) {
+      case 'STATUS':
+        key = application.status || 'UNKNOWN';
+        label = formatEnumLabel(application.status) || 'Unknown status';
+        break;
+      case 'OPPORTUNITY_TYPE': {
+        const opportunityType = normalizeOpportunityTypeForForm(application.opportunityType);
+        key = opportunityType;
+        label = getOpportunityTypeLabel(opportunityType);
+        break;
+      }
+      case 'COMPANY': {
+        const companyName = application.company?.name.trim();
+        key = application.company?.id ?? 'NO_COMPANY';
+        label = companyName || 'No company';
+        break;
+      }
+    }
+
+    const group = groups.get(key);
+
+    if (group) {
+      group.applications.push(application);
+    } else {
+      groups.set(key, { key, label, applications: [application] });
+    }
+  }
+
+  return Array.from(groups.values()).sort((left, right) => {
+    if (groupBy === 'COMPANY') {
+      if (left.key === 'NO_COMPANY') {
+        return 1;
+      }
+      if (right.key === 'NO_COMPANY') {
+        return -1;
+      }
+    }
+
+    return compareNames(left.label, right.label) || left.key.localeCompare(right.key);
+  });
+}
+
+function ApplicationsPageContent() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlType = searchParams.get('type');
+  const urlStatus = searchParams.get('status');
+  const urlOutcome = searchParams.get('outcome');
   const [applications, setApplications] = useState<Application[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [resumes, setResumes] = useState<Resume[]>([]);
@@ -307,10 +473,36 @@ export default function ApplicationsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [outcomeFilter, setOutcomeFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
+  const [groupBy, setGroupBy] = useState<GroupBy>('NONE');
+  const [sortBy, setSortBy] = useState<SortBy>('NEWEST');
   const [isFormExpanded, setIsFormExpanded] = useState(false);
   const [focusFormAfterOpen, setFocusFormAfterOpen] = useState(false);
   const formSectionRef = useRef<HTMLElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setOpportunityTypeFilter(
+      urlType && validOpportunityTypeFilterValues.has(urlType) ? urlType : 'ALL'
+    );
+    setStatusFilter(urlStatus && statusOptions.includes(urlStatus) ? urlStatus : 'ALL');
+    setOutcomeFilter(urlOutcome && outcomeOptions.includes(urlOutcome) ? urlOutcome : 'ALL');
+  }, [urlType, urlStatus, urlOutcome]);
+
+  function updateFilterQuery(name: 'type' | 'status' | 'outcome', value: string) {
+    const params = new URLSearchParams(searchParams.toString());
+
+    if (value === 'ALL') {
+      params.delete(name);
+    } else {
+      params.set(name, value);
+    }
+
+    const nextSearch = params.toString();
+
+    if (nextSearch !== searchParams.toString()) {
+      router.replace(nextSearch ? `${pathname}?${nextSearch}` : pathname, { scroll: false });
+    }
+  }
 
   async function loadData() {
     setIsLoading(true);
@@ -641,6 +833,16 @@ export default function ApplicationsPage() {
     setOpportunityTypeFilter('ALL');
     setStatusFilter('ALL');
     setOutcomeFilter('ALL');
+
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('type');
+    params.delete('status');
+    params.delete('outcome');
+
+    const nextSearch = params.toString();
+    if (nextSearch !== searchParams.toString()) {
+      router.replace(nextSearch ? `${pathname}?${nextSearch}` : pathname, { scroll: false });
+    }
   }
 
   function matchesSearch(application: Application, query: string) {
@@ -666,7 +868,11 @@ export default function ApplicationsPage() {
       return true;
     }
 
-    return normalizeOpportunityTypeForForm(application.opportunityType) === opportunityTypeFilter;
+    if (opportunityTypeFilter === 'RESEARCH_LAB') {
+      return application.opportunityType === 'RESEARCH' || application.opportunityType === 'LAB';
+    }
+
+    return application.opportunityType === opportunityTypeFilter;
   }
 
   function matchesStatus(application: Application) {
@@ -693,8 +899,49 @@ export default function ApplicationsPage() {
       matchesOutcome(application)
   );
 
-  const activeApplications = filteredApplications.filter(isActiveOpportunity);
-  const archivedApplications = filteredApplications.filter((application) => !isActiveOpportunity(application));
+  const sortedApplications = [...filteredApplications].sort((left, right) => compareApplications(left, right, sortBy));
+  const activeApplications = sortedApplications.filter(isActiveOpportunity);
+  const archivedApplications = sortedApplications.filter((application) => !isActiveOpportunity(application));
+  const activeApplicationGroups = groupApplications(activeApplications, groupBy);
+  const archivedApplicationGroups = groupApplications(archivedApplications, groupBy);
+  const displayedOpportunityTypeFilter =
+    opportunityTypeFilter === 'RESEARCH' || opportunityTypeFilter === 'LAB'
+      ? 'RESEARCH_LAB'
+      : opportunityTypeFilter;
+
+  function renderApplicationCardGroups(groups: ApplicationGroup[]) {
+    return groups.map((group) => (
+      <div key={group.key}>
+        {groupBy !== 'NONE' ? (
+          <h4 className="mb-2 mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            {group.label} <span className="font-normal normal-case">({group.applications.length})</span>
+          </h4>
+        ) : null}
+        <div className="space-y-3">
+          {group.applications.map(renderOpportunityCard)}
+        </div>
+      </div>
+    ));
+  }
+
+  function renderApplicationTableGroups(groups: ApplicationGroup[], allowFollowUp: boolean) {
+    return groups.map((group) => (
+      <Fragment key={group.key}>
+        {groupBy !== 'NONE' ? (
+          <tr className="bg-slate-50 dark:bg-slate-800/70">
+            <th
+              colSpan={8}
+              scope="rowgroup"
+              className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300"
+            >
+              {group.label} ({group.applications.length})
+            </th>
+          </tr>
+        ) : null}
+        {group.applications.map((application) => renderOpportunityTable(application, { allowFollowUp }))}
+      </Fragment>
+    ));
+  }
 
   const pendingRemindersByApplication = reminders
     .filter((reminder) => reminder.status === 'PENDING' && reminder.application?.id)
@@ -736,17 +983,13 @@ export default function ApplicationsPage() {
       return '—';
     }
 
-    const now = new Date();
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-    const startOfTomorrow = new Date(startOfToday);
-    startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+    const timing = getReminderTiming(nextReminder.status, nextReminder.dueDate, new Date());
 
-    if (dueDate < startOfToday) {
+    if (timing === 'OVERDUE') {
       return 'Overdue';
     }
 
-    if (dueDate >= startOfToday && dueDate < startOfTomorrow) {
+    if (timing === 'DUE_TODAY') {
       return 'Due today';
     }
 
@@ -1616,17 +1859,40 @@ export default function ApplicationsPage() {
                   </label>
                   <select
                     id="filterOpportunityType"
-                    value={opportunityTypeFilter}
-                    onChange={(event) => setOpportunityTypeFilter(event.target.value)}
+                    value={displayedOpportunityTypeFilter}
+                    onChange={(event) => {
+                      setOpportunityTypeFilter(event.target.value);
+                      updateFilterQuery('type', event.target.value);
+                    }}
+                    aria-describedby={
+                      opportunityTypeFilter === 'RESEARCH' || opportunityTypeFilter === 'LAB'
+                        ? 'filterOpportunityTypeHint'
+                        : undefined
+                    }
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <option value="ALL">All types</option>
-                    {opportunityTypeOptions.map((option) => (
+                    {opportunityTypeFilterOptions.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
                     ))}
                   </select>
+                  {opportunityTypeFilter === 'RESEARCH' || opportunityTypeFilter === 'LAB' ? (
+                    <p id="filterOpportunityTypeHint" className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      This direct link shows only {opportunityTypeFilter === 'RESEARCH' ? 'Research' : 'Lab'} records.{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpportunityTypeFilter('RESEARCH_LAB');
+                          updateFilterQuery('type', 'RESEARCH_LAB');
+                        }}
+                        className="font-medium underline underline-offset-2 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                      >
+                        Show both
+                      </button>
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>
@@ -1636,7 +1902,10 @@ export default function ApplicationsPage() {
                   <select
                     id="filterStatus"
                     value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value)}
+                    onChange={(event) => {
+                      setStatusFilter(event.target.value);
+                      updateFilterQuery('status', event.target.value);
+                    }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <option value="ALL">All statuses</option>
@@ -1655,13 +1924,52 @@ export default function ApplicationsPage() {
                   <select
                     id="filterOutcome"
                     value={outcomeFilter}
-                    onChange={(event) => setOutcomeFilter(event.target.value)}
+                    onChange={(event) => {
+                      setOutcomeFilter(event.target.value);
+                      updateFilterQuery('outcome', event.target.value);
+                    }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <option value="ALL">All outcomes</option>
                     {outcomeOptions.map((option) => (
                       <option key={option} value={option}>
                         {option}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" htmlFor="groupApplications">
+                    Group by
+                  </label>
+                  <select
+                    id="groupApplications"
+                    value={groupBy}
+                    onChange={(event) => setGroupBy(event.target.value as GroupBy)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    {groupByOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" htmlFor="sortApplications">
+                    Sort by
+                  </label>
+                  <select
+                    id="sortApplications"
+                    value={sortBy}
+                    onChange={(event) => setSortBy(event.target.value as SortBy)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    {sortByOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
                       </option>
                     ))}
                   </select>
@@ -1719,7 +2027,7 @@ export default function ApplicationsPage() {
                     className="mt-3 p-6"
                   />
                 ) : viewMode === 'card' ? (
-                  <div className="mt-3 space-y-3">{activeApplications.map(renderOpportunityCard)}</div>
+                  <div className="mt-3 space-y-3">{renderApplicationCardGroups(activeApplicationGroups)}</div>
                 ) : (
                   <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
                     <table className="min-w-[980px] w-full text-left">
@@ -1735,7 +2043,9 @@ export default function ApplicationsPage() {
                           <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="bg-white dark:bg-slate-900">{activeApplications.map((application) => renderOpportunityTable(application, { allowFollowUp: true }))}</tbody>
+                      <tbody className="bg-white dark:bg-slate-900">
+                        {renderApplicationTableGroups(activeApplicationGroups, true)}
+                      </tbody>
                     </table>
                   </div>
                 )}
@@ -1753,7 +2063,7 @@ export default function ApplicationsPage() {
                     className="mt-3 p-6"
                   />
                 ) : viewMode === 'card' ? (
-                  <div className="mt-3 space-y-3">{archivedApplications.map(renderOpportunityCard)}</div>
+                  <div className="mt-3 space-y-3">{renderApplicationCardGroups(archivedApplicationGroups)}</div>
                 ) : (
                   <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
                     <table className="min-w-[980px] w-full text-left">
@@ -1769,7 +2079,9 @@ export default function ApplicationsPage() {
                           <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="bg-white dark:bg-slate-900">{archivedApplications.map((application) => renderOpportunityTable(application, { allowFollowUp: false }))}</tbody>
+                      <tbody className="bg-white dark:bg-slate-900">
+                        {renderApplicationTableGroups(archivedApplicationGroups, false)}
+                      </tbody>
                     </table>
                   </div>
                 )}
@@ -1779,5 +2091,13 @@ export default function ApplicationsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ApplicationsPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-slate-600 dark:text-slate-300">Loading opportunities...</p>}>
+      <ApplicationsPageContent />
+    </Suspense>
   );
 }
